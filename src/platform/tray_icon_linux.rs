@@ -121,6 +121,29 @@ impl TrayIcon {
 	}
 }
 
+/// Gives a restored window the keyboard. The click came over D-Bus, so GTK has
+/// no time for it, and without one the window manager only marks the window as
+/// wanting attention: Alt+F4 then goes to whatever had the keyboard before.
+pub(crate) fn take_keyboard(frame: &Frame) {
+	use std::ffi::c_void;
+	unsafe extern "C" {
+		fn gtk_widget_get_window(widget: *mut c_void) -> *mut c_void;
+		fn gtk_window_present_with_time(window: *mut c_void, time: u32);
+		fn g_type_check_instance_is_a(instance: *mut c_void, class: usize) -> i32;
+		fn gdk_x11_window_get_type() -> usize;
+		fn gdk_x11_get_server_time(window: *mut c_void) -> u32;
+	}
+	let widget: *mut c_void = frame.get_handle().cast();
+	if widget.is_null() {
+		return;
+	}
+	unsafe {
+		let window = gtk_widget_get_window(widget);
+		let x11 = !window.is_null() && g_type_check_instance_is_a(window, gdk_x11_window_get_type()) != 0;
+		gtk_window_present_with_time(widget, if x11 { gdk_x11_get_server_time(window) } else { 0 });
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	#[test]

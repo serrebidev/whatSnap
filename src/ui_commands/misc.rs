@@ -170,6 +170,8 @@ pub(crate) fn activate_window(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPa
 		return;
 	}
 	crate::platform::tray::restore_main_window(&parts.frame);
+	#[cfg(target_os = "linux")]
+	crate::platform::tray::take_keyboard(&parts.frame);
 	// wx's raise only reorders windows; taking the keyboard from another app
 	// needs the foreground, which the notification click or the launch that
 	// handed off to us allowed.

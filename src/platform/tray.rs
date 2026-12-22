@@ -4,7 +4,7 @@ use crate::{AppState, ui::window::WindowParts};
 #[path = "tray_icon_linux.rs"]
 mod icon;
 #[cfg(target_os = "linux")]
-pub(crate) use icon::TrayIcon;
+pub(crate) use icon::{TrayIcon, take_keyboard};
 #[cfg(not(target_os = "linux"))]
 pub(crate) use wxdragon::prelude::TaskBarIcon as TrayIcon;
 
