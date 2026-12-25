@@ -74,7 +74,7 @@ func newCallDiagnosticsOptions() []meowcaller.Option {
 
 func (acc *Account) recordIncomingGroupCallJID(evt interface{}) {
 	offer, ok := evt.(*events.CallOffer)
-	if !ok || offer.Data == nil || offer.Offline || offer.Ended {
+	if !ok || offer.Data == nil || offer.OfferExpired(offer.Group != nil) || offer.Ended {
 		return
 	}
 	if name, _ := offer.Data.Attrs["username"].(string); name != "" && offer.From.Server == types.HiddenUserServer && acc.usernameDisplayEnabled() {
@@ -180,6 +180,12 @@ func peerVideoEvent(raw int) string {
 		return "upgrade_cancelled"
 	}
 	return ""
+}
+
+// callConnection is what the frontend sizes the call's audio by, next to loss.
+type callConnection struct {
+	roundTripMs, smoothedMs uint32
+	stalled                 bool
 }
 
 // attachCallHandlers wires the callbacks shared by incoming and outgoing
@@ -300,7 +306,10 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 	call.OnInviteRefused(func(user types.JID, code string) {
 		log.Println("Server refused the call invite for", user, "code", code)
 		message := "Couldn't add " + acc.resolveDisplayName(user) + ": WhatsApp didn't let this call reach them."
-		if code == "427" {
+		switch code {
+		case meowcaller.InviteUnanswered:
+			message = "Couldn't add " + acc.resolveDisplayName(user) + ": WhatsApp didn't answer. Try again."
+		case "427":
 			// WA Web's NackGroupCallNotEnabled dialog (WAWebVoipNackHandlers).
 			message = acc.resolveDisplayName(user) + " can't join WhatsApp group calls right now."
 		}
@@ -413,6 +422,7 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 		last := uint32(0)
 		var lastVideoReports uint32
 		var lastRelayBitrate, lastPeerDownlink uint64
+		var lastConnection callConnection
 		var lastDecoded uint32
 		ticks := 0
 		ticker := time.NewTicker(2 * time.Second)
@@ -456,11 +466,27 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 					"call_id":           call.ID(),
 					"loss_percent":      stats.PeerReportedVideoLossPercent,
 					"relay_bitrate_bps": lastRelayBitrate,
+					"round_trip_ms":     stats.PeerRoundTripMs,
+				})
+			}
+			// What the audio is turned down by while our video shares a slow
+			// connection with it. In a group nobody reports on everyone.
+			_, group := call.GroupState()
+			if conn := (callConnection{
+				roundTripMs: stats.PeerRoundTripMs, smoothedMs: stats.PeerRoundTripSmoothedMs,
+				stalled: stats.PeerReportsStalled && !group,
+			}); conn != lastConnection {
+				lastConnection = conn
+				acc.broadcastEvent("call_connection", map[string]interface{}{
+					"call_id":                call.ID(),
+					"round_trip_ms":          conn.roundTripMs,
+					"smoothed_round_trip_ms": conn.smoothedMs,
+					"reports_stalled":        conn.stalled,
 				})
 			}
 			if ticks++; ticks%15 == 0 {
-				log.Printf("[CALL STATS] %s audio_loss=%d%% video_loss=%d%% relay_remb=%d relay_rtcp=%d/%d rejected video_resent=%d carried_audio=%d",
-					call.ID(), stats.PeerReportedLossPercent, stats.PeerReportedVideoLossPercent, stats.RelayEstimatedBitrateBps,
+				log.Printf("[CALL STATS] %s audio_loss=%d%% video_loss=%d%% rtt=%dms relay_remb=%d relay_rtcp=%d/%d rejected video_resent=%d carried_audio=%d",
+					call.ID(), stats.PeerReportedLossPercent, stats.PeerReportedVideoLossPercent, stats.PeerRoundTripMs, stats.RelayEstimatedBitrateBps,
 					stats.RelayRTCPReceived, stats.RelayRTCPRejected, stats.VideoPacketsResent, stats.CarriedAudioFrames)
 			}
 		}
@@ -504,6 +530,7 @@ func (acc *Account) initCallClient() {
 	acc.callClient.SetDualStreamScreenShare(dualStreamScreenShare.Load())
 	acc.callClient.SetProtectIP(acc.protectIPInCalls())
 	acc.callClient.SetCallerIsContact(acc.isSavedContact)
+	acc.callClient.SetIgnoreOffer(acc.callOfferRestricted)
 	acc.watchJoinableCalls(acc.callClient)
 	acc.watchWaves(acc.callClient)
 	acc.recheckOngoingCalls()

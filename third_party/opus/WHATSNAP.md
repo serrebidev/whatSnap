@@ -8,3 +8,10 @@ Removed from the release to keep the repository small, none of it built here:
 doc/, dnn/torch/ (training scripts), and the model data of the features left
 off: dnn/dred_rdovae_*_data.c (DRED) and dnn/lossgen_data.c. Turning one of
 those on means restoring its files from the tarball.
+
+Changed: src/opus_decoder.c, opus_decode_frame. With the bandwidth extension
+on, a CELT-only packet (music, tones) after a SILK one was decoded to silence,
+because osce_extended_mode is only updated for SILK and hybrid packets. It is
+now always decoded. Keep the change when updating libopus, unless the release
+has it fixed; music_after_speech_is_heard_with_the_bandwidth_extension in
+src/audio/libopus.rs checks it.

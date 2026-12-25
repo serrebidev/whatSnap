@@ -243,3 +243,35 @@ pub(crate) mod packet {
 		check(unsafe { opus_packet_get_nb_samples(packet.as_ptr(), packet.len() as i32, sample_rate as i32) })
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// libopus 1.6.1 as released decodes every CELT packet that comes after a
+	/// SILK one to silence while the bandwidth extension is on (see
+	/// third_party/opus/WHATSNAP.md). A steady tone makes the encoder switch.
+	#[test]
+	fn music_after_speech_is_heard_with_the_bandwidth_extension() {
+		let mut encoder = Encoder::new(16000, Channels::Mono, Application::Voip).unwrap();
+		encoder.set_bitrate(Bitrate::Bits(24_000)).unwrap();
+		let mut decoder = Decoder::new(48000, Channels::Mono).unwrap();
+		decoder.set_complexity(10).unwrap();
+		decoder.set_bandwidth_extension(true).unwrap();
+		let mut modes = [0, 0];
+		let mut out = vec![0.0; 5760];
+		for n in 0..24 {
+			let tone: Vec<f32> = (0..960)
+				.map(|i| 0.2 * (std::f32::consts::TAU * 220.0 * (n * 960 + i) as f32 / 16000.0).sin())
+				.collect();
+			let mut packet = vec![0; 1275];
+			let len = encoder.encode_float(&tone, &mut packet).unwrap();
+			// The top bit of the first byte says CELT only.
+			modes[(packet[0] >> 7) as usize] += 1;
+			let m = decoder.decode_float(&packet[..len], &mut out, false).unwrap();
+			let rms = (out[..m].iter().map(|s| s * s).sum::<f32>() / m as f32).sqrt();
+			assert!(rms > 0.1, "packet {n} is silent (rms {rms})");
+		}
+		assert!(modes[0] > 0 && modes[1] > 0, "the encoder never switched: {modes:?}");
+	}
+}

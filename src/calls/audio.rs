@@ -370,6 +370,8 @@ struct CaptureDsp {
 	opus: Option<crate::audio::libopus::Encoder>,
 	/// The packet-loss percentage last given to `opus`.
 	applied_loss_percent: i32,
+	/// The bitrate last handed to the encoder; 0 for not known.
+	applied_bitrate: i32,
 	slices_since_mic_check: u32,
 	/// Mic checks since the last echo diagnostics line.
 	checks_since_echo_report: u32,
@@ -472,10 +474,57 @@ pub(crate) fn set_call_packet_loss_percent(percent: i32) {
 	CALL_PACKET_LOSS_PERCENT.store(percent.clamp(0, MAX_PLANNED_LOSS_PERCENT), Ordering::Relaxed);
 }
 
+/// The connection as the backend last measured it, for `slow_call_ceiling`:
+/// the round trip to the other side (0 while unknown), the same smoothed, and
+/// whether the other side's reports stopped coming.
+static CALL_ROUND_TRIP_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static CALL_SMOOTHED_ROUND_TRIP_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static CALL_REPORTS_STALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_call_connection(round_trip_ms: u32, smoothed_round_trip_ms: u32, reports_stalled: bool) {
+	CALL_ROUND_TRIP_MS.store(round_trip_ms, Ordering::Relaxed);
+	CALL_SMOOTHED_ROUND_TRIP_MS.store(smoothed_round_trip_ms, Ordering::Relaxed);
+	CALL_REPORTS_STALLED.store(reports_stalled, Ordering::Relaxed);
+}
+
+/// The most our audio takes while our video shares a slow connection with it,
+/// from the server's rc_dyn rules for a video call. A voice call has no such
+/// rules. `total_bps` is audio and video together.
+fn slow_call_ceiling(
+	total_bps: u32,
+	round_trip_ms: u32,
+	smoothed_ms: u32,
+	stalled: bool,
+	loss_percent: i32,
+) -> Option<i32> {
+	if stalled || (total_bps <= 75_000 && round_trip_ms >= 1500) {
+		return Some(6_000);
+	}
+	(total_bps <= 60_000 && smoothed_ms >= 300 && loss_percent <= 1).then_some(15_000)
+}
+
+/// The bitrate for the call as it is now: `call_bitrate`, held down while the
+/// connection is too slow for our video beside it.
+fn current_call_bitrate(rate: u32, stereo: bool) -> i32 {
+	let loss = CALL_PACKET_LOSS_PERCENT.load(Ordering::Relaxed);
+	let bitrate = call_bitrate(rate, loss, stereo);
+	let ceiling = crate::calls::video_send::sending_bitrate().and_then(|video| {
+		slow_call_ceiling(
+			video + bitrate as u32,
+			CALL_ROUND_TRIP_MS.load(Ordering::Relaxed),
+			CALL_SMOOTHED_ROUND_TRIP_MS.load(Ordering::Relaxed),
+			CALL_REPORTS_STALLED.load(Ordering::Relaxed),
+			loss,
+		)
+	});
+	ceiling.map_or(bitrate, |ceiling| bitrate.min(ceiling))
+}
+
 fn new_call_opus_encoder() -> Option<crate::audio::libopus::Encoder> {
 	// WhatsApp's own encoder starts at 0% expected loss and follows what the
 	// peer's reports measure, see `set_call_packet_loss_percent`.
 	CALL_PACKET_LOSS_PERCENT.store(0, Ordering::Relaxed);
+	set_call_connection(0, 0, false);
 	CALL_SEND_RATE.store(NETWORK_SAMPLE_RATE, Ordering::Relaxed);
 	CALL_SEND_DTX.store(false, Ordering::Relaxed);
 	MIC_SILENT.store(false, Ordering::Relaxed);
@@ -513,7 +562,7 @@ fn call_opus_encoder(rate: u32, stereo: bool) -> Option<crate::audio::libopus::E
 	if stereo {
 		encoder.set_force_channels(2).ok()?;
 	}
-	let bitrate = call_bitrate(rate, CALL_PACKET_LOSS_PERCENT.load(Ordering::Relaxed), stereo);
+	let bitrate = current_call_bitrate(rate, stereo);
 	encoder.set_bitrate(crate::audio::libopus::Bitrate::Bits(bitrate)).ok()?;
 	encoder.set_complexity(OPUS_COMPLEXITY).ok()?;
 	if wide {
@@ -685,6 +734,7 @@ impl CaptureDsp {
 			send_buf: Vec::with_capacity(FRAME_SAMPLES * 4 + OPUS_MAX_PACKET),
 			opus: new_call_opus_encoder(),
 			applied_loss_percent: 0,
+			applied_bitrate: 0,
 			slices_since_mic_check: 0,
 			checks_since_echo_report: 0,
 			logged_echo_delay: None,
@@ -743,6 +793,7 @@ impl CaptureDsp {
 		if let Some(encoder) = call_opus_encoder(rate, false) {
 			self.opus = Some(encoder);
 			self.applied_loss_percent = CALL_PACKET_LOSS_PERCENT.load(Ordering::Relaxed);
+			self.applied_bitrate = 0;
 			self.stereo_encoder = false;
 			self.stereo_on = false;
 		}
@@ -766,6 +817,7 @@ impl CaptureDsp {
 				&& let Some(encoder) = call_opus_encoder(self.send_rate, false)
 			{
 				self.opus = Some(encoder);
+				self.applied_bitrate = 0;
 				self.stereo_encoder = false;
 				self.stereo_on = false;
 				log_line("call audio: back to the mono encoder");
@@ -778,6 +830,7 @@ impl CaptureDsp {
 			self.stereo_encoder = true;
 			self.stereo_on = true;
 			self.applied_loss_percent = CALL_PACKET_LOSS_PERCENT.load(Ordering::Relaxed);
+			self.applied_bitrate = 0;
 			log_line("call audio: sending stereo");
 			return true;
 		}
@@ -785,8 +838,6 @@ impl CaptureDsp {
 			self.stereo_on = want;
 			if let Some(encoder) = self.opus.as_mut() {
 				let _ = encoder.set_force_channels(if want { 2 } else { 1 });
-				let bitrate = call_bitrate(self.send_rate, self.applied_loss_percent, want);
-				let _ = encoder.set_bitrate(crate::audio::libopus::Bitrate::Bits(bitrate));
 			}
 			log_line(if want { "call audio: sending stereo" } else { "call audio: nothing stereo to send, mono" });
 		}
@@ -892,14 +943,16 @@ impl CaptureDsp {
 			if planned_loss != self.applied_loss_percent {
 				if let Some(encoder) = self.opus.as_mut() {
 					let _ = encoder.set_packet_loss_perc(planned_loss);
-					let before = call_bitrate(self.send_rate, self.applied_loss_percent, self.stereo_on);
-					let now = call_bitrate(self.send_rate, planned_loss, self.stereo_on);
-					if now != before {
-						let _ = encoder.set_bitrate(crate::audio::libopus::Bitrate::Bits(now));
-						log_line(&format!("call audio: {now} bit/s for {planned_loss}% loss"));
-					}
 				}
 				self.applied_loss_percent = planned_loss;
+			}
+			let bitrate = current_call_bitrate(self.send_rate, self.stereo_on);
+			if bitrate != self.applied_bitrate {
+				if let Some(encoder) = self.opus.as_mut() {
+					let _ = encoder.set_bitrate(crate::audio::libopus::Bitrate::Bits(bitrate));
+				}
+				log_line(&format!("call audio: {bitrate} bit/s ({planned_loss}% loss)"));
+				self.applied_bitrate = bitrate;
 			}
 			let wide = match self.high_band.as_mut() {
 				Some(high_band) => {
@@ -971,11 +1024,18 @@ pub(crate) use crate::calls::peer_decode::Incoming;
 
 /// One datagram from the backend's audio bridge (backend/audio_udp.go):
 /// `[1][f32 LE samples...]`, `[2][ssrc u32][seq u16][timestamp u32][Opus packet]`,
-/// `[3][audio rate u32]` or `[4][DTX on u8]` (little endian).
+/// `[3][audio rate u32]`, `[4][DTX on u8]` or `[5]` with the rest as in 2: a
+/// packet of one of the people in a group call (little endian).
 fn parse_incoming(datagram: &[u8]) -> Option<Incoming> {
 	match datagram.split_first()? {
 		(1, pcm) => Some(Incoming::Pcm(pcm.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())),
 		(2, rest) if rest.len() > 10 => Some(Incoming::Opus {
+			sequence: u16::from_le_bytes(rest[4..6].try_into().ok()?),
+			timestamp: u32::from_le_bytes(rest[6..10].try_into().ok()?),
+			packet: rest[10..].to_vec(),
+		}),
+		(5, rest) if rest.len() > 10 => Some(Incoming::GroupOpus {
+			ssrc: u32::from_le_bytes(rest[..4].try_into().ok()?),
 			sequence: u16::from_le_bytes(rest[4..6].try_into().ok()?),
 			timestamp: u32::from_le_bytes(rest[6..10].try_into().ok()?),
 			packet: rest[10..].to_vec(),
@@ -986,11 +1046,129 @@ fn parse_incoming(datagram: &[u8]) -> Option<Incoming> {
 	}
 }
 
+/// One stream of sound with its own playout and its own idea of how much
+/// delay the network needs: the other person of a 1:1 call (or a group's mix
+/// from the backend), or one person of a group call.
+struct Voice {
+	playout: crate::calls::playout::Playout,
+	smoothed_level: f64,
+	/// The least audio waiting before an arrival in this window, the
+	/// playout samples pulled in it, and audio still to cut (see PLAYOUT_SLACK).
+	low_point: usize,
+	window_pulled: u64,
+	trim_left: u64,
+	accelerated_mark: u64,
+	/// This round: whether to shorten what is waiting, and what `concealed`
+	/// was at its start.
+	backlog: bool,
+	concealed_mark: u64,
+}
+
+impl Voice {
+	const MAX_WAITING: usize = PLAYOUT_FRAME * 8;
+
+	fn new() -> Self {
+		Self {
+			playout: crate::calls::playout::Playout::new(PLAYOUT_REFILL_SAMPLES, PLAYOUT_RATE),
+			smoothed_level: 0.0,
+			low_point: usize::MAX,
+			window_pulled: 0,
+			trim_left: 0,
+			accelerated_mark: 0,
+			backlog: false,
+			concealed_mark: 0,
+		}
+	}
+
+	/// Before this round's arrivals are queued.
+	fn note_low_point(&mut self) {
+		if !self.playout.refilling {
+			self.low_point = self.low_point.min(self.playout.queue.len());
+		}
+	}
+
+	fn queue(&mut self, pcm: &[f32], side: &[f32]) {
+		let playout = &mut self.playout;
+		playout.side.resize(playout.queue.len(), 0.0);
+		playout.queue.extend(pcm);
+		playout.side.extend(side);
+		playout.side.resize(playout.queue.len(), 0.0);
+	}
+
+	/// After this round's arrivals are queued. Everything waiting is taken
+	/// every round, so the queue holds the whole backlog: when it overflows
+	/// the OLDEST audio goes (the channel itself would drop the newest), and a
+	/// backlog left by a burst of late packets is worked off by accelerate.
+	fn start_round(&mut self) {
+		let playout = &mut self.playout;
+		while playout.queue.len() > Self::MAX_WAITING {
+			playout.queue.pop_front();
+			playout.side.pop_front();
+		}
+		self.smoothed_level += (playout.queue.len() as f64 - self.smoothed_level) * 0.02;
+		let trimming = playout.accelerated - self.accelerated_mark < self.trim_left;
+		self.backlog = self.smoothed_level > PLAYOUT_CATCH_UP_ABOVE || trimming;
+		self.concealed_mark = playout.concealed;
+	}
+
+	/// The next sample and its stereo side.
+	fn next(&mut self) -> (f32, f32) {
+		let sample = self.playout.next(self.backlog);
+		(sample, self.playout.last_side)
+	}
+
+	/// Closes a round of `pulled` samples and returns how many were made up.
+	fn end_round(&mut self, pulled: u64) -> u64 {
+		let concealed = self.playout.concealed - self.concealed_mark;
+		self.window_pulled += pulled;
+		if self.window_pulled >= PLAYOUT_LOW_POINT_WINDOW {
+			self.window_pulled = 0;
+			self.trim_left = 0;
+			if self.low_point != usize::MAX && self.low_point > PLAYOUT_SLACK && concealed == 0 {
+				self.trim_left = (self.low_point - PLAYOUT_SLACK) as u64;
+				self.accelerated_mark = self.playout.accelerated;
+			}
+			self.low_point = usize::MAX;
+		}
+		concealed
+	}
+
+	fn report(&self, name: &str) {
+		let p = &self.playout;
+		let (plc, fec, late, comfort) = p
+			.opus
+			.as_ref()
+			.and_then(|j| j.try_lock().ok())
+			.map_or((0, 0, 0, 0), |j| (j.concealed, j.recovered, j.dropped_late, j.comfort));
+		log_line(&format!(
+			"playout{name}: queued={} ms concealed={} ms (expand {} ms, opus plc {} ms) fec_rebuilt={} ms late_dropped={} accelerated={} ms comfort_noise={} ms (peer not sending)",
+			p.queue.len() / 48,
+			p.concealed / 48 + plc / 16,
+			p.concealed / 48,
+			plc / 16,
+			fec / 16,
+			late,
+			p.accelerated / 48,
+			comfort / 16
+		));
+	}
+}
+
+/// In a group call, the backend's mix (people sending MLow) is left out of the
+/// sum once this much has been played without any of it coming.
+const MIX_IDLE_SAMPLES: u64 = PLAYOUT_RATE as u64;
+
 struct RenderDsp {
 	channels: u16,
 	/// Output rounds since the playout's counters were last logged.
 	rounds_since_report: u32,
-	playout: crate::calls::playout::Playout,
+	/// The other person of a 1:1 call, or what the backend mixed.
+	main: Voice,
+	/// Playout samples pulled since the backend last sent decoded audio.
+	main_idle: u64,
+	/// The people of a group call who send Opus, by SSRC: each has a jitter
+	/// buffer of their own, as in WhatsApp's engine, and they are added up here.
+	group: Vec<(u32, Voice)>,
 	/// Decoded 16 kHz audio from the backend, to the playout's 48 kHz.
 	upsampler: crate::audio::call_voice::Upsampler3,
 	upsampled: Vec<f32>,
@@ -1003,14 +1181,6 @@ struct RenderDsp {
 	/// The same for the side of a stereo peer.
 	previous_side: f32,
 	upcoming_side: f32,
-	smoothed_level: f64,
-	max_buffered_src: usize,
-	/// The least audio waiting before an arrival in this window, the
-	/// playout samples pulled in it, and audio still to cut (see PLAYOUT_SLACK).
-	low_point: usize,
-	window_pulled: u64,
-	trim_left: u64,
-	accelerated_mark: u64,
 	played: Arc<AtomicU64>,
 	starved: Arc<AtomicU64>,
 	accum_len: Arc<AtomicUsize>,
@@ -1027,7 +1197,9 @@ impl RenderDsp {
 		Self {
 			channels,
 			rounds_since_report: 0,
-			playout: crate::calls::playout::Playout::new(PLAYOUT_REFILL_SAMPLES, PLAYOUT_RATE),
+			main: Voice::new(),
+			main_idle: 0,
+			group: Vec::new(),
 			upsampler: crate::audio::call_voice::Upsampler3::new(),
 			upsampled: Vec::new(),
 			step: PLAYOUT_RATE as f64 / sample_rate as f64,
@@ -1036,59 +1208,59 @@ impl RenderDsp {
 			upcoming: 0.0,
 			previous_side: 0.0,
 			upcoming_side: 0.0,
-			smoothed_level: 0.0,
-			max_buffered_src: PLAYOUT_FRAME * 8,
-			low_point: usize::MAX,
-			window_pulled: 0,
-			trim_left: 0,
-			accelerated_mark: 0,
 			played,
 			starved,
 			accum_len,
 		}
 	}
 
-	fn process(&mut self, data: &mut [f32], frame_rx: &mpsc::Receiver<Incoming>) {
-		let channels = self.channels as usize;
-		// Everything waiting in the channel is taken every round, so this one
-		// buffer holds the whole backlog: when it overflows the OLDEST audio
-		// goes (the channel itself would drop the newest), and a backlog left
-		// by a burst of late packets is worked off by accelerate.
-		if !self.playout.refilling {
-			self.low_point = self.low_point.min(self.playout.queue.len());
+	fn take_arrivals(&mut self, frame_rx: &mpsc::Receiver<Incoming>) {
+		self.main.note_low_point();
+		for (_, voice) in &mut self.group {
+			voice.note_low_point();
 		}
-		let (queue, side, opus) = (&mut self.playout.queue, &mut self.playout.side, &mut self.playout.opus);
 		while let Ok(item) = frame_rx.try_recv() {
 			match item {
 				Incoming::Pcm(frame) => {
 					// Decoded audio again (MLow, or a group's mix): the Opus
 					// stream, if there was one, is over.
-					*opus = None;
+					self.main.playout.opus = None;
+					self.main_idle = 0;
 					self.upsampled.clear();
 					self.upsampler.process(&frame, &mut self.upsampled);
-					queue.extend(&self.upsampled);
-					side.resize(queue.len(), 0.0);
+					self.main.queue(&self.upsampled, &[]);
 				}
-				Incoming::OpusStream(jitter) => *opus = Some(jitter),
-				Incoming::Decoded { pcm, side: decoded_side } => {
-					side.resize(queue.len(), 0.0);
-					queue.extend(&pcm);
-					side.extend(&decoded_side);
+				Incoming::OpusStream(jitter) => self.main.playout.opus = Some(jitter),
+				Incoming::Decoded { pcm, side } => self.main.queue(&pcm, &side),
+				Incoming::GroupDecoded { ssrc, jitter, pcm, side } => {
+					// The call is a group now: the 1:1 stream is over.
+					self.main.playout.opus = None;
+					let at = self.group.iter().position(|(id, _)| *id == ssrc).unwrap_or_else(|| {
+						self.group.push((ssrc, Voice::new()));
+						self.group.len() - 1
+					});
+					let voice = &mut self.group[at].1;
+					voice.playout.opus = Some(jitter);
+					voice.queue(&pcm, &side);
 				}
+				Incoming::GroupGone(ssrc) => self.group.retain(|(id, _)| *id != ssrc),
 				// Decoded by the decode thread before it gets here; the rate
 				// and DTX are taken by the reader thread. Never queued.
-				Incoming::Opus { .. } | Incoming::AudioRate(_) | Incoming::AudioDTX(_) => {}
+				Incoming::Opus { .. } | Incoming::GroupOpus { .. } | Incoming::AudioRate(_) | Incoming::AudioDTX(_) => {
+				}
 			}
 		}
-		while queue.len() > self.max_buffered_src {
-			queue.pop_front();
-			side.pop_front();
-		}
-		self.smoothed_level += (queue.len() as f64 - self.smoothed_level) * 0.02;
-		let trimming = self.playout.accelerated - self.accelerated_mark < self.trim_left;
-		let backlog = self.smoothed_level > PLAYOUT_CATCH_UP_ABOVE || trimming;
+	}
 
-		let concealed_before = self.playout.concealed;
+	fn process(&mut self, data: &mut [f32], frame_rx: &mpsc::Receiver<Incoming>) {
+		let channels = self.channels as usize;
+		self.take_arrivals(frame_rx);
+		self.main.start_round();
+		for (_, voice) in &mut self.group {
+			voice.start_round();
+		}
+		let mix_main = self.group.is_empty() || self.main_idle < MIX_IDLE_SAMPLES;
+
 		let mut pulled = 0u64;
 		for out_frame in data.chunks_mut(channels) {
 			let phase = self.phase as f32;
@@ -1107,46 +1279,38 @@ impl RenderDsp {
 				self.phase -= 1.0;
 				self.previous = self.upcoming;
 				self.previous_side = self.upcoming_side;
-				self.upcoming = self.playout.next(backlog);
-				self.upcoming_side = self.playout.last_side;
+				(self.upcoming, self.upcoming_side) = if mix_main { self.main.next() } else { (0.0, 0.0) };
+				if !self.group.is_empty() {
+					for (_, voice) in &mut self.group {
+						let (sample, side) = voice.next();
+						self.upcoming += sample;
+						self.upcoming_side += side;
+					}
+					self.upcoming = self.upcoming.clamp(-1.0, 1.0);
+				}
 				pulled += 1;
 			}
 		}
-		let concealed = self.playout.concealed - concealed_before;
-		self.window_pulled += pulled;
-		if self.window_pulled >= PLAYOUT_LOW_POINT_WINDOW {
-			self.window_pulled = 0;
-			self.trim_left = 0;
-			if self.low_point != usize::MAX && self.low_point > PLAYOUT_SLACK && concealed == 0 {
-				self.trim_left = (self.low_point - PLAYOUT_SLACK) as u64;
-				self.accelerated_mark = self.playout.accelerated;
-			}
-			self.low_point = usize::MAX;
+		let mut concealed = if mix_main { self.main.end_round(pulled) } else { 0 };
+		let mut waiting = self.main.playout.queue.len();
+		for (_, voice) in &mut self.group {
+			concealed = concealed.max(voice.end_round(pulled));
+			waiting = waiting.max(voice.playout.queue.len());
 		}
-		self.played.fetch_add(pulled - concealed, Ordering::Relaxed);
+		self.main_idle += pulled;
+		self.played.fetch_add(pulled - concealed.min(pulled), Ordering::Relaxed);
 		self.starved.fetch_add(concealed, Ordering::Relaxed);
-		self.accum_len.store(self.playout.queue.len(), Ordering::Relaxed);
+		self.accum_len.store(waiting, Ordering::Relaxed);
 
 		self.rounds_since_report += 1;
 		if self.rounds_since_report >= 1000 {
 			self.rounds_since_report = 0;
-			let p = &self.playout;
-			let (plc, fec, late, comfort) = p
-				.opus
-				.as_ref()
-				.and_then(|j| j.try_lock().ok())
-				.map_or((0, 0, 0, 0), |j| (j.concealed, j.recovered, j.dropped_late, j.comfort));
-			log_line(&format!(
-				"playout: queued={} ms concealed={} ms (expand {} ms, opus plc {} ms) fec_rebuilt={} ms late_dropped={} accelerated={} ms comfort_noise={} ms (peer not sending)",
-				p.queue.len() / 48,
-				p.concealed / 48 + plc / 16,
-				p.concealed / 48,
-				plc / 16,
-				fec / 16,
-				late,
-				p.accelerated / 48,
-				comfort / 16
-			));
+			if mix_main {
+				self.main.report("");
+			}
+			for (ssrc, voice) in &self.group {
+				voice.report(&format!(" (group, stream {ssrc})"));
+			}
 		}
 	}
 }
@@ -2094,7 +2258,7 @@ mod tests {
 		for _ in 0..(2 * FRAME_SAMPLES / out.len()) {
 			dsp.process(&mut out, &rx);
 		}
-		assert!(dsp.playout.refilling, "running dry did not start a refill");
+		assert!(dsp.main.playout.refilling, "running dry did not start a refill");
 
 		// While refilling, the sound carries on (expand), not silence.
 		tx.send(Incoming::Pcm(vec![0.25; FRAME_SAMPLES])).unwrap();
@@ -2130,12 +2294,12 @@ mod tests {
 		}
 		assert!(fed > 900);
 		assert!(
-			dsp.playout.queue.len() <= PLAYOUT_TARGET_SAMPLES + PLAYOUT_FRAME * 2,
+			dsp.main.playout.queue.len() <= PLAYOUT_TARGET_SAMPLES + PLAYOUT_FRAME * 2,
 			"backlog still {} samples after a minute",
-			dsp.playout.queue.len()
+			dsp.main.playout.queue.len()
 		);
-		assert!(dsp.playout.accelerated > 0, "the backlog wasn't shortened by accelerate");
-		assert!(!dsp.playout.refilling, "caught up so far that it ran dry");
+		assert!(dsp.main.playout.accelerated > 0, "the backlog wasn't shortened by accelerate");
+		assert!(!dsp.main.playout.refilling, "caught up so far that it ran dry");
 	}
 
 	#[test]
@@ -2146,6 +2310,12 @@ mod tests {
 		assert_eq!(call_bitrate(48_000, 0, false), OPUS_FB_BITRATE);
 		assert_eq!(call_bitrate(16_000, 0, true), OPUS_STEREO_BITRATE);
 		assert_eq!(call_bitrate(48_000, 0, true), OPUS_FB_BITRATE);
+		// Beside our video on a slow connection.
+		assert_eq!(slow_call_ceiling(1_000_000, 2_000, 2_000, false, 0), None, "room for both");
+		assert_eq!(slow_call_ceiling(75_000, 1_500, 200, false, 5), Some(6_000));
+		assert_eq!(slow_call_ceiling(60_000, 100, 300, false, 1), Some(15_000));
+		assert_eq!(slow_call_ceiling(60_000, 100, 300, false, 4), None, "lost packets, not a long queue");
+		assert_eq!(slow_call_ceiling(1_000_000, 0, 0, true, 0), Some(6_000), "the reports stopped");
 	}
 
 	#[test]
@@ -2168,13 +2338,13 @@ mod tests {
 		let mut lowest = usize::MAX;
 		for round in 0..60 {
 			if round % 6 == 0 {
-				lowest = lowest.min(dsp.playout.queue.len());
+				lowest = lowest.min(dsp.main.playout.queue.len());
 				tx.send(Incoming::Pcm(vec![0.0; FRAME_SAMPLES])).unwrap();
 			}
 			dsp.process(&mut out, &rx);
 		}
 		assert!(lowest <= PLAYOUT_SLACK + PLAYOUT_FRAME / 6, "still {} ms waiting", lowest / 48);
-		assert!(!dsp.playout.refilling, "cut so far that it ran dry");
+		assert!(!dsp.main.playout.refilling, "cut so far that it ran dry");
 	}
 
 	#[test]
@@ -2189,6 +2359,11 @@ mod tests {
 		assert!(matches!(
 			parse_incoming(&opus),
 			Some(Incoming::Opus { sequence: 7, timestamp: 96000, packet }) if packet == [0x58, 1, 2]
+		));
+		opus[0] = 5;
+		assert!(matches!(
+			parse_incoming(&opus),
+			Some(Incoming::GroupOpus { ssrc: 0xA1B2_C3D4, sequence: 7, timestamp: 96000, packet }) if packet == [0x58, 1, 2]
 		));
 		assert!(parse_incoming(&[]).is_none());
 		assert!(parse_incoming(&[9, 1, 2]).is_none());
@@ -2229,7 +2404,7 @@ mod tests {
 				played.extend_from_slice(&out);
 			}
 		}
-		let jitter = dsp.playout.opus.as_ref().expect("no Opus decoder").lock().unwrap();
+		let jitter = dsp.main.playout.opus.as_ref().expect("no Opus decoder").lock().unwrap();
 		assert!(jitter.recovered + jitter.concealed > 0, "nothing was concealed or rebuilt");
 		// From the first packet on, no 10 ms stretch is silent.
 		let start = played.iter().position(|&s| s != 0.0).expect("nothing played");
@@ -2237,6 +2412,89 @@ mod tests {
 			let rms = (chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32).sqrt();
 			assert!(rms > 0.05, "silence {} ms in (rms {rms})", i * 10);
 		}
+	}
+
+	/// Two people of a group call, one with packets arriving up to 200 ms late
+	/// (as in a tester's call of 2026-12-25, whose sound kept breaking): both
+	/// are heard, and the late one never goes silent.
+	#[test]
+	fn people_of_a_group_call_are_heard_together_through_late_packets() {
+		let mut dsp = render_dsp();
+		let (tx, rx) = mpsc::sync_channel::<Incoming>(256);
+		let mut decoder = crate::calls::peer_decode::PeerDecoder::new(PLAYOUT_RATE);
+		let mut encoders = [0, 1].map(|_| new_call_opus_encoder().expect("libopus encoder"));
+		// (round it arrives in, packet)
+		let mut arrivals: Vec<(usize, Incoming)> = Vec::new();
+		for n in 0..100usize {
+			for (person, encoder) in encoders.iter_mut().enumerate() {
+				let mut packet = vec![0u8; OPUS_MAX_PACKET];
+				let frame: Vec<f32> = tone_frame(n * FRAME_SAMPLES).iter().map(|s| s * 0.5).collect();
+				let len = encoder.encode_float(&frame, &mut packet).unwrap();
+				packet.truncate(len);
+				// Every 0.9 s the network holds their packets back, then they
+				// come all at once.
+				let late =
+					if person == 1 && n >= 14 { [20, 14, 8, 2].get((n - 14) % 15).copied().unwrap_or(0) } else { 0 };
+				arrivals.push((
+					n * 6 + late,
+					Incoming::GroupOpus {
+						ssrc: 100 + person as u32,
+						sequence: n as u16,
+						timestamp: (n * FRAME_SAMPLES) as u32,
+						packet,
+					},
+				));
+			}
+		}
+		arrivals.sort_by_key(|(round, _)| *round);
+		let mut arrivals = arrivals.into_iter().peekable();
+		let began = std::time::Instant::now();
+		let mut out = vec![0.0f32; 160];
+		for round in 0..600 {
+			while let Some((_, item)) = arrivals.next_if(|(at, _)| *at <= round) {
+				let now = began + Duration::from_millis(round as u64 * 10);
+				decoder.handle_at(now, item, true, &mut |item| tx.send(item).unwrap());
+			}
+			dsp.process(&mut out, &rx);
+			if round > 30 {
+				let rms = (out.iter().map(|s| s * s).sum::<f32>() / out.len() as f32).sqrt();
+				assert!(rms > 0.03, "silence {} ms in (rms {rms})", round * 10);
+			}
+		}
+		assert_eq!(dsp.group.len(), 2);
+		for (ssrc, voice) in &dsp.group {
+			let jitter = voice.playout.opus.as_ref().expect("no Opus decoder").lock().unwrap();
+			assert_eq!(jitter.dropped_late, 0, "stream {ssrc} threw packets away");
+			// Made up without the decoder's help: only before the start.
+			assert!(voice.playout.concealed / 48 <= 200, "stream {ssrc}: {} ms", voice.playout.concealed / 48);
+		}
+		// A person's stream ends without touching the other's.
+		tx.send(Incoming::GroupGone(100)).unwrap();
+		dsp.process(&mut out, &rx);
+		assert_eq!(dsp.group.iter().map(|(ssrc, _)| *ssrc).collect::<Vec<_>>(), [101]);
+	}
+
+	/// Someone sending MLow comes mixed by the backend and is heard with the rest.
+	#[test]
+	fn the_backends_mix_plays_beside_the_group() {
+		let mut dsp = render_dsp();
+		let (tx, rx) = mpsc::sync_channel::<Incoming>(64);
+		let jitter = Arc::new(Mutex::new(crate::calls::opus_jitter::OpusJitter::new(PLAYOUT_RATE).unwrap()));
+		let mut out = vec![0.0f32; 160];
+		for _ in 0..4 {
+			tx.send(Incoming::Pcm(vec![0.25; FRAME_SAMPLES])).unwrap();
+			tx.send(Incoming::GroupDecoded {
+				ssrc: 7,
+				jitter: jitter.clone(),
+				pcm: vec![0.5; PLAYOUT_FRAME],
+				side: vec![0.0; PLAYOUT_FRAME],
+			})
+			.unwrap();
+		}
+		for _ in 0..3 {
+			dsp.process(&mut out, &rx);
+		}
+		assert!((mean(&out) - 0.75).abs() < 0.02, "the sum is {}", mean(&out));
 	}
 
 	#[test]

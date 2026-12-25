@@ -593,7 +593,11 @@ static int opus_decode_frame(OpusDecoder *st, const unsigned char *data,
    MUST_SUCCEED(celt_decoder_ctl(celt_dec, CELT_SET_START_BAND(start_band)));
 
 #ifdef ENABLE_OSCE_BWE
-   if (mode != MODE_SILK_ONLY && st->DecControl.osce_extended_mode != OSCE_MODE_SILK_BBWE)
+   /* whatSnap: osce_extended_mode is only set for SILK and hybrid frames, so
+      a CELT-only frame after a SILK one still sees its BBWE and must be decoded
+      regardless, or music and tones come out as silence. */
+   if (mode == MODE_CELT_ONLY ||
+       (mode != MODE_SILK_ONLY && st->DecControl.osce_extended_mode != OSCE_MODE_SILK_BBWE))
 #else
    if (mode != MODE_SILK_ONLY)
 #endif

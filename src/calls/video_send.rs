@@ -3,7 +3,7 @@ use std::{
 	net::TcpStream,
 	sync::{
 		Arc, Mutex,
-		atomic::{AtomicBool, AtomicU32, Ordering},
+		atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
 	},
 	time::{Duration, Instant},
 };
@@ -12,10 +12,11 @@ use windows::{
 	Win32::{
 		Media::MediaFoundation::{
 			CODECAPI_AVEncCommonMeanBitRate, CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncMPVGOPSize,
-			CODECAPI_AVEncVideoForceKeyFrame, ICodecAPI, IMFMediaType, IMFSample, IMFSourceReader, IMFTransform,
-			MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_MT_AVG_BITRATE,
-			MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE,
-			MF_MT_SUBTYPE, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
+			CODECAPI_AVEncVideoForceKeyFrame, CODECAPI_AVLowLatencyMode, ICodecAPI, IMFMediaType, IMFSample,
+			IMFSourceReader, IMFTransform, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK,
+			MF_E_TRANSFORM_NEED_MORE_INPUT, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+			MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_SUBTYPE,
+			MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
 			MF_SOURCE_READERF_ENDOFSTREAM, MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
 			MFCreateSourceReaderFromMediaSource, MFMediaType_Video, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,
 			MFT_MESSAGE_NOTIFY_END_OF_STREAM, MFT_MESSAGE_NOTIFY_END_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
@@ -34,15 +35,18 @@ use crate::{
 	calls::{
 		screen_capture::{self, ScreenCapture, ShareTarget},
 		video_devices,
+		video_shape::{self, FramePacer, Shape, ShapePicker},
 	},
 	media::foundation,
 	platform::paths,
 	ui::wake::UiCommandSender,
 };
 
-const TARGET_WIDTH: u32 = 1280;
-const TARGET_HEIGHT: u32 = 720;
-const TARGET_FPS: u32 = 30;
+/// What the source is captured at. The picture sent can be smaller and have
+/// fewer frames, by the bitrate: see calls/video_shape.rs.
+const CAPTURE_WIDTH: u32 = 1280;
+const CAPTURE_HEIGHT: u32 = 720;
+const CAMERA_FPS: u32 = 30;
 /// WhatsApp's own video cap: the server's voip_settings for a video call carry
 /// vid_rc.max_target_bitrate 1020000.
 const TARGET_BITRATE: u32 = 1_020_000;
@@ -50,19 +54,48 @@ const TARGET_BITRATE: u32 = 1_020_000;
 /// so a receiver that lost a reference recovers within seconds even without
 /// asking.
 const KEY_FRAME_INTERVAL: u32 = 60;
-const SCREEN_FPS: u32 = 15;
 /// A shared screen is mostly still and compresses well; WhatsApp's engine caps
 /// its screen-share bitrate below the camera's too ("[SS] tx applied screen
 /// share cap").
 const SCREEN_BITRATE: u32 = 1_000_000;
-/// The least the bitrate is turned down to: still a readable 720p picture.
-const MIN_BITRATE: u32 = 250_000;
+/// The least the bitrate is turned down to: vid_rc.minbwe in the same
+/// voip_settings. The picture shrinks on the way there.
+const MIN_BITRATE: u32 = 35_000;
 
 /// The bitrate the encoder should run at now, and the most it may for the
 /// source being sent. The backend's network feedback moves the first (see
 /// `set_video_network_feedback`); the encoder thread applies it between frames.
 static VIDEO_TARGET_BPS: AtomicU32 = AtomicU32::new(TARGET_BITRATE);
 static VIDEO_CAP_BPS: AtomicU32 = AtomicU32::new(TARGET_BITRATE);
+/// How many sources are being sent now.
+static SENDING: AtomicUsize = AtomicUsize::new(0);
+
+/// The bitrate our video runs at, while there is any.
+pub(crate) fn sending_bitrate() -> Option<u32> {
+	(SENDING.load(Ordering::Relaxed) > 0).then(|| VIDEO_TARGET_BPS.load(Ordering::Relaxed))
+}
+
+/// Counts an open session in `SENDING`.
+struct SendingGuard;
+
+impl SendingGuard {
+	fn new() -> Self {
+		SENDING.fetch_add(1, Ordering::Relaxed);
+		Self
+	}
+}
+
+impl Drop for SendingGuard {
+	fn drop(&mut self) {
+		SENDING.fetch_sub(1, Ordering::Relaxed);
+	}
+}
+
+/// With a round trip under this, clean reports raise the bitrate faster
+/// (vid_rc_dyn: sender_inc_ratio 20 for an rtt under 200) until it is near the
+/// cap (tgt_br_div_by_ceiling 0.8).
+const FAST_RISE_ROUND_TRIP_MS: u32 = 200;
+const FAST_RISE_CAP_SHARE: f64 = 0.8;
 
 /// What the peer's reports and the relay's estimate say about our video,
 /// folded into the target bitrate the way a congestion controller does: cut
@@ -70,12 +103,19 @@ static VIDEO_CAP_BPS: AtomicU32 = AtomicU32::new(TARGET_BITRATE);
 /// never above what the relay says the uplink carries. WhatsApp's own engine
 /// runs a full bandwidth estimator here; a fixed 1.5 Mbit/s stream on a
 /// connection that cannot carry it loses video and the audio beside it.
-pub(crate) fn set_video_network_feedback(loss_percent: u32, relay_bitrate_bps: u64) {
+/// `round_trip_ms` is 0 while unknown.
+pub(crate) fn set_video_network_feedback(loss_percent: u32, relay_bitrate_bps: u64, round_trip_ms: u32) {
 	let cap = VIDEO_CAP_BPS.load(Ordering::Relaxed);
 	let current = VIDEO_TARGET_BPS.load(Ordering::Relaxed) as f64;
 	let mut next = match loss_percent {
 		l if l > 10 => current * 0.7,
 		l if l > 3 => current * 0.9,
+		l if l < 2
+			&& (1..FAST_RISE_ROUND_TRIP_MS).contains(&round_trip_ms)
+			&& current < f64::from(cap) * FAST_RISE_CAP_SHARE =>
+		{
+			current * 1.2
+		}
 		l if l < 2 => current * 1.08,
 		_ => current,
 	};
@@ -256,6 +296,7 @@ fn run(
 struct Session {
 	capture: Capture,
 	output: Output,
+	_sending: SendingGuard,
 }
 
 enum Capture {
@@ -265,6 +306,7 @@ enum Capture {
 
 struct Output {
 	encoder: IMFTransform,
+	shape: ShapePicker,
 	codec_api: ICodecAPI,
 	tcp: TcpStream,
 	/// The bitrate last handed to the encoder.
@@ -332,15 +374,15 @@ unsafe fn activate_camera_source(
 
 fn build_video_type(
 	subtype: &GUID,
-	fps: u32,
+	shape: Shape,
 	extra: impl FnOnce(&IMFMediaType) -> crate::error::Result<()>,
 ) -> crate::error::Result<IMFMediaType> {
 	unsafe {
 		let mt = MFCreateMediaType()?;
 		mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
 		mt.SetGUID(&MF_MT_SUBTYPE, subtype)?;
-		mt.SetUINT64(&MF_MT_FRAME_SIZE, pack(TARGET_WIDTH, TARGET_HEIGHT))?;
-		mt.SetUINT64(&MF_MT_FRAME_RATE, pack(fps, 1))?;
+		mt.SetUINT64(&MF_MT_FRAME_SIZE, pack(shape.width, shape.height))?;
+		mt.SetUINT64(&MF_MT_FRAME_RATE, pack(shape.fps, 1))?;
 		mt.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
 		extra(&mt)?;
 		Ok(mt)
@@ -350,16 +392,17 @@ fn build_video_type(
 fn open_session(target_port: u16, source: VideoSource, device_name: Option<&str>) -> crate::error::Result<Session> {
 	let capture = match source {
 		VideoSource::Camera => open_camera(device_name)?,
-		VideoSource::Screen(target) => Capture::Screen(ScreenCapture::new(target, TARGET_WIDTH, TARGET_HEIGHT)?),
+		VideoSource::Screen(target) => Capture::Screen(ScreenCapture::new(target, CAPTURE_WIDTH, CAPTURE_HEIGHT)?),
 	};
-	let (fps, cap) = match source {
-		VideoSource::Camera => (TARGET_FPS, TARGET_BITRATE),
-		VideoSource::Screen(_) => (SCREEN_FPS, SCREEN_BITRATE),
+	let (steps, cap) = match source {
+		VideoSource::Camera => (video_shape::CAMERA_STEPS, TARGET_BITRATE),
+		VideoSource::Screen(_) => (video_shape::SCREEN_STEPS, SCREEN_BITRATE),
 	};
 	// A new source starts at its cap; feedback takes it from there.
 	VIDEO_CAP_BPS.store(cap, Ordering::Relaxed);
 	VIDEO_TARGET_BPS.store(cap, Ordering::Relaxed);
-	Ok(Session { capture, output: open_output(target_port, fps, cap)? })
+	let shape = ShapePicker::new(steps, cap, Instant::now());
+	Ok(Session { capture, output: open_output(target_port, shape, cap)?, _sending: SendingGuard::new() })
 }
 
 fn open_camera(device_name: Option<&str>) -> crate::error::Result<Capture> {
@@ -377,26 +420,33 @@ fn open_camera(device_name: Option<&str>) -> crate::error::Result<Capture> {
 		reader_attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)?;
 		let reader = MFCreateSourceReaderFromMediaSource(&source, &reader_attrs)?;
 
-		let capture_type = build_video_type(&MFVideoFormat_NV12, TARGET_FPS, |_| Ok(()))?;
+		let captured = Shape { width: CAPTURE_WIDTH, height: CAPTURE_HEIGHT, fps: CAMERA_FPS };
+		let capture_type = build_video_type(&MFVideoFormat_NV12, captured, |_| Ok(()))?;
 		reader.SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32, None, &capture_type)?;
 
 		Ok(Capture::Camera { reader, opened_symbolic_link: symbolic_link })
 	}
 }
 
-fn open_output(target_port: u16, fps: u32, bitrate: u32) -> crate::error::Result<Output> {
+fn open_output(target_port: u16, shape: ShapePicker, bitrate: u32) -> crate::error::Result<Output> {
+	let (encoder, codec_api) = open_encoder(shape.shape(), bitrate)?;
+	let tcp = connect_with_retry(target_port)?;
+	Ok(Output { encoder, shape, codec_api, tcp, applied_bps: bitrate, clock: FrameClock::default() })
+}
+
+fn open_encoder(shape: Shape, bitrate: u32) -> crate::error::Result<(IMFTransform, ICodecAPI)> {
 	unsafe {
 		let encoder: IMFTransform =
 			CoCreateInstance(&windows::Win32::Media::MediaFoundation::CLSID_MSH264EncoderMFT, None, CLSCTX_ALL)?;
 
-		let output_type = build_video_type(&MFVideoFormat_H264, fps, |mt| {
+		let output_type = build_video_type(&MFVideoFormat_H264, shape, |mt| {
 			mt.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
 			mt.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Base.0 as u32)?;
 			Ok(())
 		})?;
 		encoder.SetOutputType(0, &output_type, 0)?;
 
-		let input_type = build_video_type(&MFVideoFormat_NV12, fps, |_| Ok(()))?;
+		let input_type = build_video_type(&MFVideoFormat_NV12, shape, |_| Ok(()))?;
 		encoder.SetInputType(0, &input_type, 0)?;
 
 		let codec_api: ICodecAPI = encoder.cast()?;
@@ -404,13 +454,14 @@ fn open_output(target_port: u16, fps: u32, bitrate: u32) -> crate::error::Result
 			.SetValue(&CODECAPI_AVEncCommonRateControlMode, &VARIANT::from(eAVEncCommonRateControlMode_CBR.0 as u32));
 		let _ = codec_api.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(bitrate));
 		let _ = codec_api.SetValue(&CODECAPI_AVEncMPVGOPSize, &VARIANT::from(KEY_FRAME_INTERVAL));
+		if shape.fps < LOW_LATENCY_UNDER_FPS {
+			let _ = codec_api.SetValue(&CODECAPI_AVLowLatencyMode, &VARIANT::from(true));
+		}
 
 		encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
 		encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
 
-		let tcp = connect_with_retry(target_port)?;
-
-		Ok(Output { encoder, codec_api, tcp, applied_bps: bitrate, clock: FrameClock::default() })
+		Ok((encoder, codec_api))
 	}
 }
 
@@ -434,10 +485,35 @@ fn connect_with_retry(target_port: u16) -> crate::error::Result<TcpStream> {
 }
 
 fn shutdown_session(session: &Session) {
+	stop_encoder(&session.output.encoder);
+}
+
+fn stop_encoder(encoder: &IMFTransform) {
 	unsafe {
-		let _ = session.output.encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-		let _ = session.output.encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+		let _ = encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+		let _ = encoder.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
 	}
+}
+
+/// Changes the picture's size and frame rate if the bitrate calls for it. The
+/// encoder can't change size on the way, so a new one takes over; its first
+/// frame is a keyframe with the new size in it.
+fn follow_bitrate(output: &mut Output) -> crate::error::Result<()> {
+	let target = VIDEO_TARGET_BPS.load(Ordering::Relaxed);
+	let Some(shape) = output.shape.follow(target, Instant::now()) else { return Ok(()) };
+	let (encoder, codec_api) = open_encoder(shape, target)?;
+	stop_encoder(&output.encoder);
+	output.encoder = encoder;
+	output.codec_api = codec_api;
+	output.applied_bps = target;
+	log_line(&format!(
+		"Video is now {}x{}, {} frames a second ({} kbit/s)",
+		shape.width,
+		shape.height,
+		shape.fps,
+		target / 1000
+	));
+	Ok(())
 }
 
 fn encode_loop(
@@ -448,7 +524,7 @@ fn encode_loop(
 	force_keyframe: &Arc<AtomicBool>,
 	on_black_screen: &mut dyn FnMut(bool),
 ) {
-	let Session { capture, output } = session;
+	let Session { capture, output, .. } = session;
 	match capture {
 		Capture::Camera { reader, opened_symbolic_link } => {
 			camera_loop(reader, opened_symbolic_link, output, stop, preferred_device, force_reopen, force_keyframe);
@@ -467,6 +543,7 @@ fn camera_loop(
 	force_keyframe: &Arc<AtomicBool>,
 ) {
 	let mut last_drift_check = Instant::now();
+	let mut pacer = FramePacer::default();
 
 	loop {
 		if stop.load(Ordering::Relaxed) || force_reopen.load(Ordering::Relaxed) {
@@ -521,12 +598,73 @@ fn camera_loop(
 		}
 		let Some(captured) = sample else { continue };
 
-		if let Err(e) = encode(output, &captured, force_keyframe) {
+		let encoded = follow_bitrate(output).and_then(|()| {
+			let shape = output.shape.shape();
+			if unsafe { captured.GetSampleTime() }.is_ok_and(|time| !pacer.takes(time, shape.fps)) {
+				return Ok(());
+			}
+			encode(output, &shrink_sample(&captured, shape)?, force_keyframe)
+		});
+		if let Err(e) = encoded {
 			log_line(&format!("Encoder error (reopening): {e}"));
 			return;
 		}
 	}
 }
+
+/// The camera frame at the size it is sent at.
+fn shrink_sample(captured: &IMFSample, shape: Shape) -> crate::error::Result<IMFSample> {
+	if (shape.width, shape.height) == (CAPTURE_WIDTH, CAPTURE_HEIGHT) {
+		return Ok(captured.clone());
+	}
+	let out_len = shape.width * shape.height * 3 / 2;
+	unsafe {
+		let buffer = captured.ConvertToContiguousBuffer()?;
+		let small = MFCreateMemoryBuffer(out_len)?;
+		let (mut from, mut from_len) = (std::ptr::null_mut(), 0u32);
+		let mut to = std::ptr::null_mut();
+		buffer.Lock(&mut from, None, Some(&mut from_len))?;
+		let whole = from_len >= CAPTURE_WIDTH * CAPTURE_HEIGHT * 3 / 2;
+		let locked = small.Lock(&mut to, None, None);
+		if whole && locked.is_ok() {
+			video_shape::shrink_nv12(
+				std::slice::from_raw_parts(from, from_len as usize),
+				(CAPTURE_WIDTH, CAPTURE_HEIGHT),
+				std::slice::from_raw_parts_mut(to, out_len as usize),
+				(shape.width, shape.height),
+			);
+		}
+		if locked.is_ok() {
+			let _ = small.Unlock();
+		}
+		let _ = buffer.Unlock();
+		locked?;
+		if !whole {
+			crate::error::bail!("the camera gave a frame of {from_len} bytes");
+		}
+		small.SetCurrentLength(out_len)?;
+		let sample = MFCreateSample()?;
+		sample.AddBuffer(&small)?;
+		if let Ok(time) = captured.GetSampleTime() {
+			sample.SetSampleTime(time)?;
+		}
+		if let Ok(duration) = captured.GetSampleDuration() {
+			sample.SetSampleDuration(duration)?;
+		}
+		Ok(sample)
+	}
+}
+
+/// How long the shared screen has to be black before the user is told.
+const BLACK_REPORT_AFTER: Duration = Duration::from_secs(2);
+
+/// The longest a screen share waits between two looks at whether it was
+/// stopped or its frame rate changed.
+const SCREEN_NAP: Duration = Duration::from_millis(100);
+
+/// The encoder may hold a few frames back, which on a share with only a few
+/// frames a second would show the screen seconds late.
+const LOW_LATENCY_UNDER_FPS: u32 = 12;
 
 fn screen_loop(
 	screen: &mut ScreenCapture,
@@ -535,24 +673,35 @@ fn screen_loop(
 	force_keyframe: &Arc<AtomicBool>,
 	on_black_screen: &mut dyn FnMut(bool),
 ) {
-	let frame_interval = Duration::from_nanos(1_000_000_000 / SCREEN_FPS as u64);
-	let frame_duration_100ns = 10_000_000 / SCREEN_FPS as i64;
-	let frame_bytes = (TARGET_WIDTH * TARGET_HEIGHT * 3 / 2) as usize;
+	let frame_bytes = (CAPTURE_WIDTH * CAPTURE_HEIGHT * 3 / 2) as usize;
 	let started = Instant::now();
-	let mut next_frame = started;
+	let mut last_frame: Option<Instant> = None;
 	let mut grab_failing = false;
-	let black_frames_to_report = SCREEN_FPS * 2;
-	let mut black_run = 0u32;
+	let mut black_since: Option<Instant> = None;
 	let mut reported_black = false;
 	let mut sent_one = false;
 
 	while !stop.load(Ordering::Relaxed) {
-		let now = Instant::now();
-		if now < next_frame {
-			std::thread::sleep(next_frame - now);
+		if let Err(e) = follow_bitrate(output) {
+			log_line(&format!("Encoder error (reopening): {e}"));
+			return;
 		}
-		// Never queue up frames to catch up after a slow one.
-		next_frame = (next_frame + frame_interval).max(Instant::now());
+		let frame_interval = Duration::from_secs(1) / output.shape.shape().fps;
+		// Someone who just joined, or lost the picture, doesn't wait for the
+		// next frame of a slow share.
+		let due = if force_keyframe.load(Ordering::Relaxed) { frame_interval.min(SCREEN_NAP) } else { frame_interval };
+		let wait = last_frame.map_or(Duration::ZERO, |last| due.saturating_sub(last.elapsed()));
+		if !wait.is_zero() {
+			std::thread::sleep(wait.min(SCREEN_NAP));
+			continue;
+		}
+		// The frame rate is kept to on average, but frames are never queued up
+		// to catch up after a slow one.
+		let now = Instant::now();
+		last_frame = Some(match last_frame {
+			Some(last) if now.duration_since(last) < frame_interval * 2 => (last + frame_interval).min(now),
+			_ => now,
+		});
 
 		if !sent_one {
 			log_line("Grabbing the first screen frame");
@@ -560,8 +709,8 @@ fn screen_loop(
 		let sample = match screen_sample(screen, frame_bytes) {
 			Ok((sample, black)) => {
 				grab_failing = false;
-				black_run = if black { black_run + 1 } else { 0 };
-				if black_run == black_frames_to_report && !reported_black {
+				black_since = if black { black_since.or(Some(now)) } else { None };
+				if black_since.is_some_and(|since| since.elapsed() >= BLACK_REPORT_AFTER) && !reported_black {
 					reported_black = true;
 					on_black_screen(true);
 				} else if !black && reported_black {
@@ -587,7 +736,7 @@ fn screen_loop(
 		let stamped = unsafe {
 			sample
 				.SetSampleTime(started.elapsed().as_nanos() as i64 / 100)
-				.and_then(|_| sample.SetSampleDuration(frame_duration_100ns))
+				.and_then(|_| sample.SetSampleDuration(frame_interval.as_nanos() as i64 / 100))
 		};
 		if let Err(e) = stamped.map_err(crate::error::Error::from).and_then(|_| encode(output, &sample, force_keyframe))
 		{
@@ -608,7 +757,7 @@ fn screen_sample(screen: &mut ScreenCapture, frame_bytes: usize) -> crate::error
 		buffer.Lock(&mut ptr, None, None)?;
 		let frame = std::slice::from_raw_parts_mut(ptr, frame_bytes);
 		let grabbed = screen.grab_nv12(frame);
-		let black = grabbed.is_ok() && screen_capture::is_black(frame, TARGET_WIDTH as usize, TARGET_HEIGHT as usize);
+		let black = grabbed.is_ok() && screen_capture::is_black(frame, CAPTURE_WIDTH as usize, CAPTURE_HEIGHT as usize);
 		let _ = buffer.Unlock();
 		grabbed?;
 		buffer.SetCurrentLength(frame_bytes as u32)?;
@@ -701,8 +850,9 @@ pub(crate) fn encode_solid_frames_for_test(colour: (u8, u8, u8), count: usize) -
 		}
 		units
 	});
-	let mut output = open_output(port, TARGET_FPS, TARGET_BITRATE).unwrap();
-	let (w, h) = (TARGET_WIDTH as usize, TARGET_HEIGHT as usize);
+	let shape = ShapePicker::new(video_shape::SCREEN_STEPS, TARGET_BITRATE, Instant::now());
+	let mut output = open_output(port, shape, TARGET_BITRATE).unwrap();
+	let (w, h) = (CAPTURE_WIDTH as usize, CAPTURE_HEIGHT as usize);
 	let mut frame = vec![colour.0; w * h];
 	frame.extend(std::iter::repeat_n([colour.1, colour.2], w * h / 4).flatten());
 	let no_keyframe = Arc::new(AtomicBool::new(false));
@@ -759,18 +909,21 @@ mod tests {
 	fn video_bitrate_backs_off_on_loss_and_respects_the_relay_and_the_cap() {
 		VIDEO_CAP_BPS.store(SCREEN_BITRATE, Ordering::Relaxed);
 		VIDEO_TARGET_BPS.store(SCREEN_BITRATE, Ordering::Relaxed);
-		set_video_network_feedback(25, 0);
+		set_video_network_feedback(25, 0, 0);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 700_000, "heavy loss cuts 30%");
-		set_video_network_feedback(5, 0);
+		set_video_network_feedback(5, 0, 0);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 630_000, "some loss cuts 10%");
 		for _ in 0..40 {
-			set_video_network_feedback(0, 0);
+			set_video_network_feedback(0, 0, 0);
 		}
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), SCREEN_BITRATE, "clean reports climb back to the cap");
-		set_video_network_feedback(0, 400_000);
+		set_video_network_feedback(0, 400_000, 0);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 360_000, "never above the relay's estimate");
+		set_video_network_feedback(0, 0, 80);
+		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 432_000, "a short round trip raises it faster");
+		set_video_network_feedback(0, 400_000, 80);
 		for _ in 0..20 {
-			set_video_network_feedback(50, 0);
+			set_video_network_feedback(50, 0, 80);
 		}
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), MIN_BITRATE, "never below the floor");
 		// The peer's downlink lowers the start but never raises it (same
@@ -781,7 +934,7 @@ mod tests {
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 320_000);
 		set_peer_downlink(5_000_000);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 320_000, "a fast downlink isn't a reason to jump up");
-		set_peer_downlink(100_000);
+		set_peer_downlink(20_000);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), MIN_BITRATE, "never below the floor");
 	}
 
@@ -833,8 +986,8 @@ mod tests {
 			|unit: &[u8]| -> Vec<u8> { unit.windows(4).filter(|w| w[..3] == [0, 0, 1]).map(|w| w[3] & 0x1f).collect() };
 		let first = nal_types(&frames[0].1);
 		assert!(first.contains(&7) && first.contains(&8) && first.contains(&5), "first unit NAL types: {first:?}");
-		for (duration_ms, _) in &frames {
-			assert_eq!(*duration_ms, 1000 / SCREEN_FPS, "frame duration");
+		for (duration_ms, _) in &frames[1..] {
+			assert!((40..200).contains(duration_ms), "frame duration {duration_ms}");
 		}
 	}
 }

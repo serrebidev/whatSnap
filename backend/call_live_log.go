@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/purpshell/meowcaller"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -81,6 +82,11 @@ func (acc *Account) noteOwnDeviceReject(evt interface{}) {
 	if !ok || !acc.isOwnJID(rej.From) {
 		return
 	}
+	// A linked device that gives a reason (busy) only speaks for itself; the
+	// phone's reject, or a plain decline, ends the call for all of them.
+	if rej.From.Device != 0 && rej.Data != nil && rej.Data.AttrGetter().OptionalString("reason") != "" {
+		return
+	}
 	acc.updateLiveCall(rej.CallID, func(c *liveCall) {
 		if c.incoming {
 			c.rejectedByOwn = true
@@ -88,17 +94,45 @@ func (acc *Account) noteOwnDeviceReject(evt interface{}) {
 	})
 }
 
+// callOfferChat is the chat an incoming call belongs to: the group for a group
+// call, otherwise the caller.
+func callOfferChat(offer *events.CallOffer) types.JID {
+	switch {
+	case offer.Group != nil && !offer.Group.GroupJID.IsEmpty():
+		return offer.Group.GroupJID
+	case !offer.GroupJID.IsEmpty():
+		return offer.GroupJID
+	case !offer.CallCreator.IsEmpty():
+		return offer.CallCreator
+	}
+	return offer.From
+}
+
+// callOfferRestricted reports a call in a restricted chat, which WA Web neither
+// rings nor logs: such a chat only works on the phone.
+func (acc *Account) callOfferRestricted(offer *events.CallOffer) bool {
+	return acc.restrictedChatFor(callOfferChat(offer))
+}
+
+// noteOfflineMissedCall logs a missed call for an offer that never rings: one
+// held past WA's expiry, a silent one, one without a key, or one for a group
+// call that already ended.
 func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 	offer, ok := evt.(*events.CallOffer)
 	if !ok || offer.CallID == "" {
 		return
 	}
-	silent := isSilentLightweightOffer(offer)
-	// An offer held past WA's expiry is not rung either; it is a missed call.
+	silent := meowcaller.IsSilentOffer(offer.Data)
 	expired := offer.OfferExpired(offer.Group != nil)
 	// A group call that ended before we saw its offer (WA's terminate_hint)
 	// never rings either; WA Web logs it as missed.
-	if !offer.Offline && !silent && !expired && !offer.Ended {
+	if !silent && !expired && !offer.Ended && !offer.NoKey {
+		return
+	}
+	// The server can repeat the offer of a call that is ringing or going on here.
+	ongoing := false
+	acc.updateLiveCall(offer.CallID, func(*liveCall) { ongoing = true })
+	if ongoing || acc.callOfferRestricted(offer) {
 		return
 	}
 	reason := offerSilenceReason(offer)
@@ -107,15 +141,7 @@ func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 		log.Printf("Call %s: silent offer (%s) shown as a notice, not a missed call", offer.CallID, reason)
 		return
 	}
-	chatJID := offer.CallCreator
-	if chatJID.IsEmpty() {
-		chatJID = offer.From
-	}
-	if offer.Group != nil && !offer.Group.GroupJID.IsEmpty() {
-		chatJID = offer.Group.GroupJID
-	} else if !offer.GroupJID.IsEmpty() {
-		chatJID = offer.GroupJID
-	}
+	chatJID := callOfferChat(offer)
 	if chatJID.IsEmpty() {
 		return
 	}
@@ -135,23 +161,22 @@ func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 		voiceChat: voiceChat,
 	}
 	text := liveCallText(c, "", started)
-	if silent {
-		log.Printf("Call %s started silently (lightweight offer); logging it as missed", offer.CallID)
-	} else {
-		log.Printf("Call %s rang while offline; logging it as missed", offer.CallID)
+	switch {
+	case silent:
+		log.Printf("Call %s started silently (%s); logging it as missed", offer.CallID, reason)
+	case offer.NoKey:
+		log.Printf("Call %s came without a usable key; logging it as missed", offer.CallID)
+	default:
+		log.Printf("Call %s ended or came too late to ring; logging it as missed", offer.CallID)
 	}
 	acc.storeLiveCallRow(offer.CallID, c, text, liveCallResult(c, ""), 0)
 }
 
-// isSilentLightweightOffer reports a lightweight group offer with <silence>
-// (e.g. vc_wave_all): WhatsApp's notice that a group call started without
-// ringing us, which WA's engine logs as a missed call.
-func isSilentLightweightOffer(offer *events.CallOffer) bool {
-	if offer.Data == nil || offer.Data.AttrGetter().OptionalString("lightweight") != "1" {
-		return false
-	}
-	_, ok := offer.Data.GetOptionalChildByTag("silence")
-	return ok
+// answeredElsewhere reports a terminate reason that says another of our devices
+// took the call.
+func answeredElsewhere(reason string) bool {
+	// Source of truth: WA Web VoIP wasm 42d4208f get_handled_elsewhere_outcome_from_terminate_reason (func 12686)
+	return reason == "accepted_elsewhere" || reason == "screened_elsewhere" || reason == "device_switch"
 }
 
 func (acc *Account) finishLiveCall(callID, reason string) string {
@@ -197,9 +222,9 @@ func liveCallText(c *liveCall, reason string, now time.Time) string {
 
 	if c.incoming {
 		switch {
-		case reason == "accepted_elsewhere":
+		case answeredElsewhere(reason):
 			return fmt.Sprintf("%s, answered on another device", kind)
-		case c.rejectedByOwn:
+		case c.rejectedByOwn || reason == "rejected_elsewhere":
 			return fmt.Sprintf("%s, declined on another device", kind)
 		case c.localReject:
 			return fmt.Sprintf("%s, you declined", kind)
@@ -224,9 +249,9 @@ func liveCallResult(c *liveCall, reason string) string {
 	}
 	if c.incoming {
 		switch {
-		case reason == "accepted_elsewhere":
+		case answeredElsewhere(reason):
 			return "accepted_elsewhere"
-		case c.rejectedByOwn || c.localReject:
+		case c.rejectedByOwn || c.localReject || reason == "rejected_elsewhere":
 			return "rejected"
 		}
 		return "missed"
@@ -305,7 +330,7 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 func (acc *Account) noteAcceptedElsewhereTerminate(evt interface{}) {
 	// Source of truth: WA Web VoIP wasm rEjXwUYzMaj message_buffer.cc (func 13712): "updating call log from accepted_elsewhere terminate after offer" and "Found expired offer from a call accepted elsewhere".
 	term, ok := evt.(*events.CallTerminate)
-	if !ok || term.CallID == "" || term.Reason != "accepted_elsewhere" || acc.db == nil {
+	if !ok || term.CallID == "" || !answeredElsewhere(term.Reason) || acc.db == nil {
 		return
 	}
 	var jid string
@@ -357,10 +382,11 @@ func offerSilenceReason(offer *events.CallOffer) string {
 // silentOfferLogsMissedCall follows WA's engine on linked devices: a wave
 // (vc_wave, wave) is only a notification; vc_init is a missed voice chat
 // when voice chats are on and dropped when not; vc_wave_all is a wave when
-// they are on and, below that, the one notice logged as a missed call.
+// they are on and, below that, the one notice logged as a missed call. A call of
+// ours moving between our devices is nothing we missed.
 func (acc *Account) silentOfferLogsMissedCall(reason string) bool {
 	switch reason {
-	case "vc_wave", "wave":
+	case "vc_wave", "wave", "added_for_device_switching":
 		return false
 	case "vc_init":
 		return acc.voiceChatsEnabled()

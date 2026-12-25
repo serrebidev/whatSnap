@@ -49,10 +49,10 @@ type UDPBridge struct {
 }
 
 var (
-	_ meowcaller.OpusFrameSource   = (*UDPBridge)(nil)
-	_ meowcaller.OpusPacketSink    = (*UDPBridge)(nil)
-	_ meowcaller.AudioRateListener = (*UDPBridge)(nil)
-	_ meowcaller.AudioDTXListener  = (*UDPBridge)(nil)
+	_ meowcaller.OpusFrameSource           = (*UDPBridge)(nil)
+	_ meowcaller.ParticipantOpusPacketSink = (*UDPBridge)(nil)
+	_ meowcaller.AudioRateListener         = (*UDPBridge)(nil)
+	_ meowcaller.AudioDTXListener          = (*UDPBridge)(nil)
 )
 
 // What the app is sent, one datagram each (little endian): audio decoded
@@ -65,6 +65,9 @@ const (
 	datagramAudioRate = 3
 	// [4][on u8]: whether the app's Opus encoder runs with DTX.
 	datagramAudioDTX = 4
+	// [5][ssrc u32][seq u16][timestamp u32][packet]: an Opus packet of one of
+	// the people in a group call, whom the app mixes.
+	datagramGroupOpus = 5
 )
 
 func splitMicDatagram(datagram []byte) (pcm, opusFrame []byte) {
@@ -237,6 +240,17 @@ func (b *UDPBridge) SetAudioDTX(on bool) {
 
 // WriteOpusPacket hands the app one of the peer's Opus packets undecoded.
 func (b *UDPBridge) WriteOpusPacket(ssrc uint32, sequence uint16, timestamp uint32, packet []byte) error {
+	return b.writeOpus(datagramOpus, ssrc, sequence, timestamp, packet)
+}
+
+// WriteParticipantOpusPacket does the same for one person of a group call
+// (meowcaller's ParticipantOpusPacketSink): the app gives each of them a jitter
+// buffer of their own and mixes them.
+func (b *UDPBridge) WriteParticipantOpusPacket(ssrc uint32, sequence uint16, timestamp uint32, packet []byte) error {
+	return b.writeOpus(datagramGroupOpus, ssrc, sequence, timestamp, packet)
+}
+
+func (b *UDPBridge) writeOpus(kind byte, ssrc uint32, sequence uint16, timestamp uint32, packet []byte) error {
 	b.peerAddrMu.Lock()
 	paddr := b.peerAddr
 	b.peerAddrMu.Unlock()
@@ -244,7 +258,7 @@ func (b *UDPBridge) WriteOpusPacket(ssrc uint32, sequence uint16, timestamp uint
 		return nil
 	}
 	buf := make([]byte, 11+len(packet))
-	buf[0] = datagramOpus
+	buf[0] = kind
 	binary.LittleEndian.PutUint32(buf[1:], ssrc)
 	binary.LittleEndian.PutUint16(buf[5:], sequence)
 	binary.LittleEndian.PutUint32(buf[7:], timestamp)

@@ -12,6 +12,7 @@
 use std::{
 	collections::VecDeque,
 	sync::{Arc, Mutex},
+	time::{Duration, Instant},
 };
 
 use crate::calls::opus_jitter::OpusJitter;
@@ -29,6 +30,13 @@ pub(crate) enum Incoming {
 		timestamp: u32,
 		packet: Vec<u8>,
 	},
+	/// The same from one of the people in a group call, told apart by SSRC.
+	GroupOpus {
+		ssrc: u32,
+		sequence: u16,
+		timestamp: u32,
+		packet: Vec<u8>,
+	},
 	/// The call's audio rate changed (16000, 24000 or 48000).
 	AudioRate(u32),
 	/// Whether to encode with DTX ([4][on u8]).
@@ -41,13 +49,40 @@ pub(crate) enum Incoming {
 		pcm: Vec<f32>,
 		side: Vec<f32>,
 	},
+	/// The same for one person of a group call, with the jitter buffer that
+	/// fills in for them (`pcm` is empty when the packet can't be decoded yet).
+	GroupDecoded {
+		ssrc: u32,
+		jitter: SharedJitter,
+		pcm: Vec<f32>,
+		side: Vec<f32>,
+	},
+	/// That person of a group call hasn't sent anything for a while.
+	GroupGone(u32),
+}
+
+/// A person of a group call who sends nothing for this long (muted without
+/// DTX packets, or gone) loses their decoder; the next packet starts a new one.
+const GROUP_STREAM_IDLE: Duration = Duration::from_secs(30);
+/// With more people than this sending at once, they are decoded without Deep
+/// PLC, NoLACE and the bandwidth extension, which cost several times the plain
+/// decoding for each of them.
+const MAX_ENHANCED_STREAMS: usize = 4;
+
+struct GroupStream {
+	ssrc: u32,
+	jitter: SharedJitter,
+	last_packet: Instant,
 }
 
 /// The decode thread's state: the current Opus stream, if any.
 pub(crate) struct PeerDecoder {
 	rate: u32,
 	jitter: Option<SharedJitter>,
+	/// The people of a group call who send Opus.
+	group: Vec<GroupStream>,
 	out: VecDeque<f32>,
+	began: Instant,
 }
 
 impl Drop for PeerDecoder {
@@ -60,13 +95,19 @@ impl Drop for PeerDecoder {
 
 impl PeerDecoder {
 	pub(crate) fn new(rate: u32) -> Self {
-		Self { rate, jitter: None, out: VecDeque::new() }
+		Self { rate, jitter: None, group: Vec::new(), out: VecDeque::new(), began: Instant::now() }
 	}
 
 	/// Turns one item from the backend into what the render thread gets,
 	/// handed to `send` in order. `enhanced`: Deep PLC, NoLACE and the
 	/// bandwidth extension are on.
 	pub(crate) fn handle(&mut self, item: Incoming, enhanced: bool, send: &mut impl FnMut(Incoming)) {
+		self.handle_at(Instant::now(), item, enhanced, send);
+	}
+
+	/// `handle` for an item that came at `now`.
+	pub(crate) fn handle_at(&mut self, now: Instant, item: Incoming, enhanced: bool, send: &mut impl FnMut(Incoming)) {
+		let clock = now.duration_since(self.began).as_millis() as i64;
 		match item {
 			Incoming::Opus { sequence, timestamp, packet } => {
 				if self.jitter.is_none() {
@@ -91,6 +132,7 @@ impl PeerDecoder {
 				// never fills in for audio that is decoded but not yet queued.
 				let mut jitter = shared.lock().unwrap_or_else(|e| e.into_inner());
 				jitter.set_enhanced(enhanced);
+				jitter.note_arrival(clock, timestamp);
 				jitter.push(sequence, timestamp, packet);
 				jitter.drain_ready(&mut self.out);
 				let side: Vec<f32> = jitter.side.drain(..).collect();
@@ -98,16 +140,75 @@ impl PeerDecoder {
 					send(Incoming::Decoded { pcm: self.out.drain(..).collect(), side });
 				}
 			}
+			Incoming::GroupOpus { ssrc, sequence, timestamp, packet } => {
+				self.end_stream();
+				self.handle_group(now, ssrc, sequence, timestamp, packet, enhanced, send);
+			}
 			Incoming::Pcm(frame) => {
 				// Decoded audio again (MLow, or a group's mix): the Opus
 				// stream, if there was one, is over.
-				if self.jitter.take().is_some() {
-					crate::calls::opus_jitter::clear_audio_clock();
-				}
+				self.end_stream();
 				send(Incoming::Pcm(frame));
 			}
 			other => send(other),
 		}
+	}
+
+	/// The 1:1 call's Opus stream is over.
+	fn end_stream(&mut self) {
+		if self.jitter.take().is_some() {
+			crate::calls::opus_jitter::clear_audio_clock();
+		}
+	}
+
+	/// A packet of one person of a group call: everyone has a jitter buffer
+	/// of their own, as in WhatsApp's engine, and the render thread adds them up.
+	#[allow(clippy::too_many_arguments)]
+	fn handle_group(
+		&mut self,
+		now: Instant,
+		ssrc: u32,
+		sequence: u16,
+		timestamp: u32,
+		packet: Vec<u8>,
+		enhanced: bool,
+		send: &mut impl FnMut(Incoming),
+	) {
+		let clock = now.duration_since(self.began).as_millis() as i64;
+		self.group.retain(|stream| {
+			let keep = stream.ssrc == ssrc || now.duration_since(stream.last_packet) < GROUP_STREAM_IDLE;
+			if !keep {
+				send(Incoming::GroupGone(stream.ssrc));
+			}
+			keep
+		});
+		let at = match self.group.iter().position(|stream| stream.ssrc == ssrc) {
+			Some(at) => at,
+			None => match OpusJitter::new(self.rate) {
+				Ok(jitter) => {
+					crate::calls::audio::log_line(&format!(
+						"playout: a person of the group sends Opus (stream {ssrc})"
+					));
+					self.group.push(GroupStream { ssrc, jitter: Arc::new(Mutex::new(jitter)), last_packet: now });
+					self.group.len() - 1
+				}
+				Err(e) => {
+					crate::calls::audio::log_line(&format!("playout: no Opus decoder: {e}"));
+					return;
+				}
+			},
+		};
+		let enhanced = enhanced && self.group.len() <= MAX_ENHANCED_STREAMS;
+		let stream = &mut self.group[at];
+		stream.last_packet = now;
+		// Held while the result is handed on, as for a 1:1 call.
+		let mut jitter = stream.jitter.lock().unwrap_or_else(|e| e.into_inner());
+		jitter.set_enhanced(enhanced);
+		jitter.note_arrival(clock, timestamp);
+		jitter.push(sequence, timestamp, packet);
+		jitter.drain_ready(&mut self.out);
+		let side: Vec<f32> = jitter.side.drain(..).collect();
+		send(Incoming::GroupDecoded { ssrc, jitter: stream.jitter.clone(), pcm: self.out.drain(..).collect(), side });
 	}
 }
 
@@ -168,5 +269,26 @@ mod tests {
 			.handle(Incoming::Opus { sequence: 1, timestamp: 960, packet: p[1].clone() }, true, &mut |i| sent.push(i));
 		let streams = sent.iter().filter(|i| matches!(i, Incoming::OpusStream(_))).count();
 		assert_eq!(streams, 2, "a stream after PCM must start afresh");
+	}
+
+	#[test]
+	fn a_person_who_stopped_sending_is_let_go() {
+		let mut decoder = PeerDecoder::new(48000);
+		let p = packets(2);
+		let mut sent = Vec::new();
+		let mut feed = |decoder: &mut PeerDecoder, ssrc, n: usize| {
+			decoder.handle(
+				Incoming::GroupOpus { ssrc, sequence: n as u16, timestamp: (n * 960) as u32, packet: p[n].clone() },
+				true,
+				&mut |i| sent.push(i),
+			);
+		};
+		feed(&mut decoder, 1, 0);
+		feed(&mut decoder, 2, 0);
+		let Some(long_ago) = Instant::now().checked_sub(GROUP_STREAM_IDLE) else { return };
+		decoder.group[0].last_packet = long_ago;
+		feed(&mut decoder, 2, 1);
+		assert_eq!(decoder.group.len(), 1);
+		assert!(sent.iter().any(|i| matches!(i, Incoming::GroupGone(1))));
 	}
 }

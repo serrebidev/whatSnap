@@ -11,6 +11,8 @@
 //!   in-band FEC the next packet carries, and what that can't cover is
 //!   concealed, less whatever was already made up while waiting for it;
 //! - a packet whose time has been fully made up already is dropped;
+//! - speech after a pause starts as much later as the network's packets come
+//!   late (the 98th percentile, as WhatsApp's server sets NetEQ), so it has a cushion;
 //! - a jump in timestamps with no gap in the sequence numbers is the peer
 //!   not sending (DTX while it is silent, or while it is busy with video),
 //!   not loss, so nothing is rebuilt or made up for it. WhatsApp's own jitter
@@ -52,6 +54,17 @@ const MAX_COMFORT_RMS: f32 = 0.01;
 /// A jump in timestamps bigger than this is a discontinuity (the peer paused
 /// sending, or restarted), not loss: nothing is made up for it.
 const MAX_LOSS: u64 = 6400;
+/// A packet this far behind the playout (5 s) isn't late: with a second one it
+/// means the peer's clock started over, as it does when someone leaves a group
+/// call and comes back with the same SSRC.
+const RESTART_BEHIND: u64 = 80_000;
+/// How late packets come is measured over this many of them (12 s of speech).
+const TRANSIT_HISTORY: usize = 200;
+/// A packet this much later or earlier (ms) than the rest means the peer's
+/// clock moved, not the network: measuring starts over.
+const TRANSIT_JUMP: i64 = 1000;
+/// The most delay put before speech that follows a pause, in ms.
+const MAX_CUSHION: i64 = 200;
 /// How many of the latest packets' sequence numbers are remembered to tell
 /// reordering and silence from loss.
 const RECENT_SEQUENCES: usize = 64;
@@ -102,6 +115,17 @@ pub(crate) struct OpusJitter {
 	unbroken: BTreeSet<u64>,
 	/// The timestamp of the next sample to decode, once a packet has come.
 	next: Option<u64>,
+	/// How long the latest packets took to come, in ms on a clock of its own
+	/// (arrival less timestamp): only the differences mean anything.
+	transit: VecDeque<i64>,
+	/// How late 19 of 20 packets come at most, in ms, and how late the last did.
+	cushion: i64,
+	last_delay: i64,
+	/// The packet that ends a pause, with the noise (RTP samples) still to
+	/// play before it.
+	held: Option<(u64, usize)>,
+	/// The last packet was more than RESTART_BEHIND behind.
+	far_behind: bool,
 	/// Unwrapping 32-bit RTP timestamps.
 	last_raw: Option<u32>,
 	wraps: u64,
@@ -123,6 +147,8 @@ pub(crate) struct OpusJitter {
 	/// RTP samples of comfort noise played while the peer sent nothing,
 	/// counted apart from concealment as WA's jitter buffer does (jb_plc_cng).
 	pub(crate) comfort: u64,
+	/// The part of it played to give speech after a pause its cushion.
+	pub(crate) held_back: u64,
 	/// The peer's background noise level (RMS), once a quiet packet came.
 	noise_floor: Option<f32>,
 	/// The RMS of the last decoded packet.
@@ -181,6 +207,11 @@ impl OpusJitter {
 			recent: VecDeque::with_capacity(RECENT_SEQUENCES),
 			unbroken: BTreeSet::new(),
 			next: None,
+			transit: VecDeque::with_capacity(TRANSIT_HISTORY),
+			cushion: 0,
+			last_delay: 0,
+			held: None,
+			far_behind: false,
 			last_raw: None,
 			wraps: 0,
 			packet_samples: 960,
@@ -194,6 +225,7 @@ impl OpusJitter {
 			recovered: 0,
 			dropped_late: 0,
 			comfort: 0,
+			held_back: 0,
 			noise_floor: None,
 			last_rms: 0.0,
 			noise_seed: 0x9E37_79B9,
@@ -215,6 +247,38 @@ impl OpusJitter {
 		(self.wraps << 32) | raw as u64
 	}
 
+	/// Measures how late the packet with this timestamp comes, before `push`.
+	/// `now` is in ms, on any clock. As in NetEQ, which sets its target level to
+	/// a percentile of the arrival delays, the 98th in WhatsApp's calls
+	/// (voip_settings neteq_underrun_quantile).
+	pub(crate) fn note_arrival(&mut self, now: i64, timestamp: u32) {
+		let at = self.extend(timestamp);
+		let transit = now - (at / (RTP_RATE as u64 / 1000)) as i64;
+		if self.transit.back().is_some_and(|last| (transit - last).abs() > TRANSIT_JUMP) {
+			self.transit.clear();
+		}
+		if self.transit.len() == TRANSIT_HISTORY {
+			self.transit.pop_front();
+		}
+		self.transit.push_back(transit);
+		let mut sorted: Vec<i64> = self.transit.iter().copied().collect();
+		sorted.sort_unstable();
+		self.last_delay = transit - sorted[0];
+		self.cushion = (sorted[(sorted.len() - 1) * 49 / 50] - sorted[0]).min(MAX_CUSHION);
+	}
+
+	/// How much noise to play before the packet at `first`, which ends a
+	/// pause of `missing`: speech that starts the moment its first packet comes
+	/// has nothing to play while the second one is a little late.
+	fn hold_before(&self, missing: u64) -> usize {
+		if self.covered == 0 {
+			// It came while the speech before the pause was still playing:
+			// the pause as long as it was keeps the cushion there is.
+			return (missing as usize).min((self.cushion * 16) as usize);
+		}
+		((self.cushion - self.last_delay).max(0) * 16) as usize
+	}
+
 	/// A packet from the network.
 	pub(crate) fn push(&mut self, sequence: u16, timestamp: u32, packet: Vec<u8>) {
 		let at = self.extend(timestamp);
@@ -222,10 +286,29 @@ impl OpusJitter {
 		if let Some(next) = self.next
 			&& at < next
 		{
-			self.dropped_late += 1;
-			return;
+			if next - at <= RESTART_BEHIND || !std::mem::replace(&mut self.far_behind, true) {
+				self.dropped_late += 1;
+				return;
+			}
+			self.start_over();
+			self.note_sequence(sequence, at);
 		}
+		self.far_behind = false;
 		self.packets.insert(at, packet);
+	}
+
+	/// Forgets the old timeline: the next packet is the first of a new one.
+	fn start_over(&mut self) {
+		self.packets.clear();
+		self.recent.clear();
+		self.unbroken.clear();
+		self.next = None;
+		self.covered = 0;
+		self.held = None;
+		self.far_behind = false;
+		if self.clock_stream.is_some() {
+			self.publish_clock();
+		}
 	}
 
 	/// Remembers the packet's sequence number, and marks it (or the packet
@@ -443,7 +526,20 @@ impl OpusJitter {
 				if missing > MAX_LOSS || self.unbroken.contains(&first) {
 					// A pause in sending, not loss (the sequence numbers run on
 					// unbroken, or the jump is too big to be one): carry on from
-					// the new packet.
+					// the new packet, once the cushion the network needs is there.
+					let hold = match self.held {
+						Some((at, left)) if at == first => left,
+						_ => self.hold_before(missing),
+					};
+					if hold > 0 {
+						self.held = Some((first, hold.saturating_sub(CONCEAL_STEP)));
+						self.comfort_noise_into(CONCEAL_STEP, out);
+						self.held_back += CONCEAL_STEP as u64;
+						// Its time is up by then, so the clock stops there.
+						self.covered = (self.covered + CONCEAL_STEP).min(missing.min(MAX_LOSS) as usize);
+						return;
+					}
+					self.held = None;
 					self.next = Some(first);
 				} else {
 					// Lost. Whatever was made up while waiting already took
@@ -614,6 +710,61 @@ mod tests {
 		j.drain_ready(&mut out);
 		assert_eq!(out.len(), 480 + 960, "the late packet wasn't played");
 		assert_eq!(j.dropped_late, 0);
+	}
+
+	/// Speech after a pause waits until later packets can be as late as they
+	/// have been; on a network where nothing is late it starts at once.
+	#[test]
+	fn speech_after_a_pause_gets_the_cushion_the_network_needs() {
+		for (late, noise) in [(0, 0), (100, 1600)] {
+			let mut j = OpusJitter::new(16000).unwrap();
+			let mut out = VecDeque::new();
+			let p = packets(21);
+			for (n, (ts, packet)) in p[..20].iter().enumerate() {
+				j.note_arrival(n as i64 * 60 + if n % 4 == 3 { late } else { 0 }, *ts);
+				j.push(n as u16, *ts, packet.clone());
+				j.drain_ready(&mut out);
+			}
+			// Two seconds of silence, played as noise, then speech again.
+			for _ in 0..200 {
+				j.produce(&mut out);
+			}
+			let ts = p[20].0 + 32000;
+			j.note_arrival(20 * 60 + 2000, ts);
+			j.push(20, ts, p[20].1.clone());
+			out.clear();
+			while j.waiting() {
+				j.produce(&mut out);
+			}
+			assert_eq!(out.len(), noise + 960, "packets up to {late} ms late");
+			assert_eq!(j.held_back as usize, noise);
+		}
+	}
+
+	#[test]
+	fn a_clock_that_starts_over_is_followed() {
+		let mut j = OpusJitter::new(16000).unwrap();
+		let mut out = VecDeque::new();
+		let p = packets(6);
+		// Ten minutes into a call.
+		for (n, (ts, packet)) in p[..3].iter().enumerate() {
+			j.push(8000 + n as u16, ts + 9_600_000, packet.clone());
+			j.drain_ready(&mut out);
+		}
+		// One stray packet from long ago changes nothing.
+		j.push(5, p[0].0 + 4800, p[0].1.clone());
+		j.push(8003, p[3].0 + 9_600_000, p[3].1.clone());
+		out.clear();
+		j.drain_ready(&mut out);
+		assert_eq!(out.len(), 960);
+		// They left and came back: same stream, counting from the start again.
+		out.clear();
+		for (n, (ts, packet)) in p.iter().enumerate() {
+			j.push(1 + n as u16, *ts, packet.clone());
+			j.drain_ready(&mut out);
+		}
+		assert_eq!(out.len(), 5 * 960, "only the first packet of the new clock may be lost");
+		assert_eq!(j.dropped_late, 2);
 	}
 
 	#[test]

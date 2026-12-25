@@ -113,6 +113,15 @@ func TestUDPBridgeTagsDecodedAudioAndOpusPackets(t *testing.T) {
 		!bytes.Equal(buf[11:n], []byte{0x58, 1, 2}) {
 		t.Fatalf("Opus datagram = %x", buf[:n])
 	}
+	if err := bridge.WriteParticipantOpusPacket(0xA1B2C3D4, 7, 96000, []byte{0x58, 1, 2}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err = app.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	if n != 14 || buf[0] != datagramGroupOpus || binary.LittleEndian.Uint32(buf[1:]) != 0xA1B2C3D4 {
+		t.Fatalf("group Opus datagram = %x", buf[:n])
+	}
 }
 
 // Mic frames that pile up (the mic's clock ahead of the engine's ticks) are
