@@ -33,7 +33,12 @@ pub(crate) fn log_line(msg: &str) {
 
 /// No encoder thread exists on Linux, so there is nothing to retune; the
 /// backend's feedback events (backend/events/calls.rs) still land here.
-pub(crate) fn set_video_network_feedback(_loss_percent: u32, _relay_bitrate_bps: u64) {}
+pub(crate) fn set_video_network_feedback(_loss_percent: u32, _relay_bitrate_bps: u64, _round_trip_ms: u32) {}
+
+/// Nothing is ever sent on Linux, so there is no sending bitrate.
+pub(crate) fn sending_bitrate() -> Option<u32> {
+	None
+}
 
 pub(crate) fn set_peer_downlink(_bps: u64) {}
 
