@@ -411,7 +411,7 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 	// can size the video bitrate (WhatsApp's own stack adapts it the same way).
 	go func() {
 		last := uint32(0)
-		var lastVideoLoss uint32
+		var lastVideoReports uint32
 		var lastRelayBitrate, lastPeerDownlink uint64
 		var lastDecoded uint32
 		ticks := 0
@@ -447,11 +447,14 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 				lastPeerDownlink = dl
 				acc.broadcastEvent("call_peer_downlink", map[string]interface{}{"call_id": call.ID(), "bps": dl})
 			}
-			if stats.PeerReportedVideoLossPercent != lastVideoLoss || stats.RelayEstimatedBitrateBps != lastRelayBitrate {
-				lastVideoLoss, lastRelayBitrate = stats.PeerReportedVideoLossPercent, stats.RelayEstimatedBitrateBps
+			// Every new report counts, not only a changed loss: each one moves
+			// the bitrate a step, and a clean call reports 0% all along, so
+			// waiting for a change left the video at its low starting bitrate.
+			if stats.PeerVideoReports != lastVideoReports || stats.RelayEstimatedBitrateBps != lastRelayBitrate {
+				lastVideoReports, lastRelayBitrate = stats.PeerVideoReports, stats.RelayEstimatedBitrateBps
 				acc.broadcastEvent("call_video_feedback", map[string]interface{}{
 					"call_id":           call.ID(),
-					"loss_percent":      lastVideoLoss,
+					"loss_percent":      stats.PeerReportedVideoLossPercent,
 					"relay_bitrate_bps": lastRelayBitrate,
 				})
 			}
