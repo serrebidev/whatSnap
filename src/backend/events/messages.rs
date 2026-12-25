@@ -1455,12 +1455,13 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				crate::ui::status_viewer::on_event(t, data);
 			}
 		}
-		"stickers" | "sticker_store" | "sticker_pack" => {
+		"stickers" | "sticker_store" | "sticker_pack" | "gifs" => {
 			let panel = state.borrow().emoji_panel.clone();
 			if let (Some(panel), Some(data)) = (panel, val.get("data")) {
 				match t {
 					"stickers" => panel.apply_stickers(data),
 					"sticker_store" => panel.apply_store(data),
+					"gifs" => panel.apply_gifs(data),
 					_ => panel.apply_pack(data),
 				}
 			}

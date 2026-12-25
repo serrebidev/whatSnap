@@ -39,11 +39,20 @@ pub(crate) fn open_emoji_panel(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowP
 		return;
 	};
 	let Some(jid) = state.borrow().selected_chat.clone() else { return };
+	let mut sending = crate::i18n::tr("Sending sticker...");
 	let payload = match choice {
 		PanelChoice::Emoji(emoji) => {
 			field.write_text(&emoji);
 			field.set_focus();
 			return;
+		}
+		PanelChoice::Gif(gif) => {
+			let (reply_id, reply_sender) = take_reply(state, parts);
+			sending = crate::i18n::tr("Sending GIF...");
+			serde_json::json!({ "action": "send_gif", "data": {
+				"jid": jid, "label": gif.label, "url": gif.url, "still": gif.still, "provider": gif.provider,
+				"reply_to_id": reply_id, "reply_to_sender": reply_sender,
+			}})
 		}
 		PanelChoice::StickerFile => {
 			let file_dialog = FileDialog::builder(&parts.frame)
@@ -77,7 +86,7 @@ pub(crate) fn open_emoji_panel(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowP
 		}
 	};
 	let _ = state.borrow().ws_tx.send(payload.to_string());
-	announce(parts, crate::i18n::tr("Sending sticker..."));
+	announce(parts, sending);
 }
 
 pub(crate) fn set_favorite(state: &Rc<RefCell<AppState>>, message_id: &str, favorite: bool) {

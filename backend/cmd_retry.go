@@ -263,7 +263,11 @@ func (acc *Account) retryOneMessage(conn net.Conn, id string) {
 		acc.sendUploadedVoiceMessage(conn, id, jid, mediaPath, mediaMimetype, duration, waveform, ctxInfo, finalQuotedID, finalQuotedText, finalQuotedSender)
 	} else {
 		caption, seconds := attachmentFieldsFromDisplayText(mediaType, mediaFilename, text)
-		acc.sendUploadedAttachment(conn, id, jid, mediaType, mediaPath, mediaMimetype, mediaFilename, caption, seconds, nil, false, ctxInfo, finalQuotedID, finalQuotedText, finalQuotedSender)
+		gif := retriedGIF(mediaType, mediaFilename, text)
+		if gif.displayText() != "" {
+			caption = ""
+		}
+		acc.sendUploadedAttachment(conn, id, jid, mediaType, mediaPath, mediaMimetype, mediaFilename, caption, seconds, nil, gif, ctxInfo, finalQuotedID, finalQuotedText, finalQuotedSender)
 	}
 }
 

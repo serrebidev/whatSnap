@@ -1088,6 +1088,13 @@ func (acc *Account) handleSendAttachment(conn net.Conn, raw json.RawMessage) {
 		if data.Type == "document" && localPath != "" && data.Filename != "" {
 			displayText = localDocumentText(localPath, data.Filename, data.Mimetype, data.Caption)
 		}
+		var gif *outgoingGIF
+		if data.GifPlayback {
+			gif = newOutgoingGIF(data.GifProvider, data.GifLabel)
+		}
+		if text := gif.displayText(); text != "" {
+			displayText = text
+		}
 		if data.Type == "sticker" && data.Path != "" {
 			st := &waE2E.StickerMessage{}
 			acc.labelStickerFromCache(st, data.Path)
@@ -1134,14 +1141,17 @@ func (acc *Account) handleSendAttachment(conn net.Conn, raw json.RawMessage) {
 		acc.broadcastChats()
 
 		thumbPNG, _ := base64.StdEncoding.DecodeString(data.Thumbnail)
-		acc.sendUploadedAttachment(conn, id, jid, data.Type, localPath, data.Mimetype, data.Filename, data.Caption, data.Duration, thumbPNG, data.GifPlayback, ctxInfo, quotedID, quotedText, quotedSender)
+		acc.sendUploadedAttachment(conn, id, jid, data.Type, localPath, data.Mimetype, data.Filename, data.Caption, data.Duration, thumbPNG, gif, ctxInfo, quotedID, quotedText, quotedSender)
 	}()
 }
 
-func (acc *Account) sendUploadedAttachment(conn net.Conn, id string, jid types.JID, mediaType, path, mimetypeHint, filename, caption string, seconds int, thumbPNG []byte, gifPlayback bool, ctxInfo *waE2E.ContextInfo, quotedID, quotedText, quotedSender string) {
+func (acc *Account) sendUploadedAttachment(conn net.Conn, id string, jid types.JID, mediaType, path, mimetypeHint, filename, caption string, seconds int, thumbPNG []byte, gif *outgoingGIF, ctxInfo *waE2E.ContextInfo, quotedID, quotedText, quotedSender string) {
 	displayText := attachmentDisplayText(mediaType, filename, caption, seconds)
 	if mediaType == "document" && filename != "" {
 		displayText = localDocumentText(path, filename, mimetypeHint, caption)
+	}
+	if text := gif.displayText(); text != "" {
+		displayText = text
 	}
 	viewOnce := (mediaType == "image" || mediaType == "video") && acc.viewOnceState(id) == viewOnceUnopened
 	if viewOnce {
@@ -1384,9 +1394,7 @@ func (acc *Account) sendUploadedAttachment(conn net.Conn, id string, jid types.J
 		if videoThumb != nil && !viewOnce {
 			vidMsg.JPEGThumbnail = videoThumb
 		}
-		if gifPlayback {
-			vidMsg.GifPlayback = proto.Bool(true)
-		}
+		gif.apply(vidMsg)
 		if caption != "" {
 			vidMsg.Caption = proto.String(caption)
 		}

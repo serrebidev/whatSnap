@@ -154,7 +154,7 @@ func (acc *Account) dispatchCommand(conn net.Conn, cmd Command) {
 		}
 	}()
 	switch cmd.Action {
-	case "send", "send_attachment", "send_sticker", "send_contacts", "send_poll", "send_event", "send_voice_message":
+	case "send", "send_attachment", "send_sticker", "send_gif", "send_contacts", "send_poll", "send_event", "send_voice_message":
 		acc.markReadOnSend(cmd.Data)
 	}
 	switch cmd.Action {
@@ -201,6 +201,10 @@ func (acc *Account) dispatchCommand(conn net.Conn, cmd Command) {
 		go acc.handleGetStickerPack(conn, cmd.Data)
 	case "send_sticker":
 		acc.handleSendSticker(conn, cmd.Data)
+	case "search_gifs":
+		go acc.handleSearchGIFs(conn, cmd.Data)
+	case "send_gif":
+		go acc.handleSendGIF(conn, cmd.Data)
 	case "set_sticker_favorite":
 		acc.handleSetStickerFavorite(conn, cmd.Data)
 	case "get_chat_privacy":

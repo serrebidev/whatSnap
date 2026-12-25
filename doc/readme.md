@@ -37,7 +37,7 @@ You use whatSnap at your own risk. If you can't afford to lose your WhatsApp acc
   - whatSnap connects again by itself if your network drops during a call.
 - Several WhatsApp accounts in one window. Every account stays connected and alerts you, and you switch between them with `Ctrl+Shift+A`.
 - A status viewer and a video player in the app.
-- Emoji and stickers, including the WhatsApp sticker store and your favorite stickers.
+- Emoji, stickers and GIFs, including the WhatsApp sticker store, your favorite stickers, and GIF search with the same categories as WhatsApp Web.
 - Spell checking in the message box, with the Windows spell checker.
 - Chat lists and filters, chat lock, mute, pin, archive, export, and report.
 - Settings that sync with WhatsApp Web and WhatsApp for Windows.
@@ -328,7 +328,7 @@ New messages in the open chat are read aloud. To stop this for all chats, turn o
 - To edit, press `E` on your message. In the message box, when it is empty, `Up Arrow` edits your last message, like WhatsApp on phones and Windows. Only your very last message can be edited this way, and only while WhatsApp still lets you edit it. To turn this off, use `Up Arrow in an empty message box edits your last message` on the Chats tab of the settings. To stop editing, press `Escape`, or use `Cancel edit`.
 - To mention someone in a group, type `@` and the first letters of their name.
 - When you type a link, whatSnap shows its preview above the message box once you stop typing, like WA Web. Press `Shift+Tab` in the message box to reach it: it reads "Link preview:", the title and description, then "Remove". Press it to send the message without the preview. The message box grows as you type, up to six lines.
-- `Alt+Shift+E` opens the emoji panel. `Alt+Shift+S` opens the stickers. In the emoji panel, `Down Arrow` in the search field goes to the results.
+- `Alt+Shift+E` opens the emoji panel. `Alt+Shift+S` opens the stickers. The `GIFs` tab of the same window (`Ctrl+Tab` moves between the tabs) has trending GIFs, categories and a search. `Enter` on a GIF sends it. What you search for goes to GIPHY or Klipy, as in WhatsApp Web. In the emoji and GIF tabs, `Down Arrow` in the search field goes to the results.
 - To find an emoji while you type, like WA Web, type `:` and at least two letters of its name, for example `:smi`. You can type more than one word, with one space between them, for example `:white cane`. A list of up to 10 emoji shows below the message box. Use `Up Arrow` and `Down Arrow` to choose, and `Enter` or `Tab` to put it in. `Escape` closes the list.
 - To format text like WA Web, select it and press `Ctrl+B` for bold, `Ctrl+I` for italic, `Ctrl+Shift+X` for strikethrough, or `Ctrl+Shift+I` for inline code. Press the same keys again to take the formatting off. With nothing selected, the keys put the two marks with the cursor between them. whatSnap writes WhatsApp's own marks, like `*bold*` and `_italic_`, which everyone sees formatted.
 

@@ -30,6 +30,7 @@ const (
 	flagGroupHistoryAdminDefaultOn   = 36500 // group_history_send_admin_set_default_on
 	flagVoiceChatCompanion           = 17052 // voice_chat_companion_experience_version
 	flagGroupCallWaveReceiving       = 29161 // group_calling_wave_receiving_enabled
+	flagGIFProvider                  = 14343 // gif_provider
 )
 
 // voiceChatsEnabled is WA Web's isWebVoiceChatEnabled: linked devices start

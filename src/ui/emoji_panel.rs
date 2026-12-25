@@ -99,8 +99,24 @@ struct Pack {
 	label: String,
 }
 
+/// A GIF found on GIPHY or Klipy.
+#[derive(Clone)]
+pub struct Gif {
+	pub label: String,
+	pub url: String,
+	pub still: String,
+	pub provider: String,
+}
+
+/// The answer to one GIF search.
+struct GifResults {
+	gifs: Vec<Gif>,
+	provider: String,
+}
+
 pub enum PanelChoice {
 	Emoji(String),
+	Gif(Gif),
 	Sticker(StickerPick),
 	StickerFile,
 }
@@ -115,6 +131,11 @@ struct PanelState {
 	shown_emoji: Vec<usize>,
 	has_recent_group: bool,
 	stickers_loaded: bool,
+	/// The searches done so far, by what was searched for ("" for trending).
+	gif_results: HashMap<String, GifResults>,
+	/// The search the GIF list shows or waits for, None before the first one.
+	gif_query: Option<String>,
+	shown_gifs: Vec<Gif>,
 	choice: Option<PanelChoice>,
 }
 
@@ -125,6 +146,10 @@ pub struct EmojiPanel {
 	emoji_list: ListBox,
 	sticker_set: ComboBox,
 	sticker_list: ListBox,
+	gif_search: TextCtrl,
+	gif_category: ComboBox,
+	gif_list: ListBox,
+	gif_credit: StaticText,
 	announcer: StaticText,
 	emoji: Vec<Emoji>,
 	state: RefCell<PanelState>,
@@ -134,6 +159,46 @@ pub struct EmojiPanel {
 const FAVORITES_SET: u32 = 0;
 const RECENT_SET: u32 = 1;
 const FIRST_PACK_SET: u32 = 2;
+
+const GIF_PAGE: i32 = 2;
+
+/// WA Web's GIF categories (WAWebGifPanelGifSections), with what it searches
+/// for in each: the category's own id, or nothing for the trending GIFs.
+const GIF_CATEGORIES: [&str; 7] = ["", "HAHA", "SAD", "LOVE", "REACTIONS", "SPORTS", "TV"];
+
+fn gif_category_names() -> [&'static str; 7] {
+	[
+		crate::i18n::tr("Trending"),
+		crate::i18n::tr("Haha"),
+		crate::i18n::tr("Sad"),
+		crate::i18n::tr("Love"),
+		crate::i18n::tr("Reactions"),
+		crate::i18n::tr("Sports"),
+		crate::i18n::tr("TV"),
+	]
+}
+
+/// Down Arrow in a search box goes on to its results, as from a search box
+/// with suggestions.
+fn down_goes_to_list(search: TextCtrl, list: ListBox) {
+	search.on_key_down(move |event| {
+		if let WindowEventData::Keyboard(ref key) = event
+			&& crate::ui::keys::is_down(key.get_key_code())
+			&& !key.control_down()
+			&& !key.alt_down()
+			&& !key.shift_down()
+			&& list.get_count() > 0
+		{
+			if list.get_selection().is_none() {
+				list.set_selection(0, true);
+			}
+			list.set_focus();
+			event.skip(false);
+			return;
+		}
+		event.skip(true);
+	});
+}
 
 impl EmojiPanel {
 	fn announce(&self, message: &str) {
@@ -342,6 +407,106 @@ impl EmojiPanel {
 			self.close_with(PanelChoice::Sticker(pick));
 		}
 	}
+
+	/// What the GIF tab is set to: the typed search, else the category.
+	fn wanted_gifs(&self) -> String {
+		let typed = self.gif_search.get_value().trim().to_string();
+		if !typed.is_empty() {
+			return typed;
+		}
+		let category = self.gif_category.get_selection().unwrap_or(0) as usize;
+		GIF_CATEGORIES.get(category).copied().unwrap_or_default().to_string()
+	}
+
+	/// Shows the GIFs the tab is set to, asking for them if they aren't here.
+	fn load_gifs(&self) {
+		let query = self.wanted_gifs();
+		{
+			let mut s = self.state.borrow_mut();
+			if s.gif_query.as_ref() == Some(&query) {
+				return;
+			}
+			s.gif_query = Some(query.clone());
+			s.shown_gifs.clear();
+		}
+		self.gif_list.clear();
+		if self.state.borrow().gif_results.contains_key(&query) {
+			self.show_gifs(&query);
+			return;
+		}
+		if self.gif_search.get_value().trim().is_empty() {
+			let category = self.gif_category.get_selection().unwrap_or(0) as usize;
+			let name = gif_category_names().get(category).copied().unwrap_or_default();
+			self.announce(&crate::i18n::tr_fmt("Loading {}...", &[&name]));
+		}
+		let lang = crate::i18n::current_language();
+		self.send("search_gifs", serde_json::json!({ "query": query, "lang": lang.as_str() }));
+	}
+
+	pub fn apply_gifs(&self, data: &serde_json::Value) {
+		let field = |v: &serde_json::Value, key: &str| v.get(key).and_then(|f| f.as_str()).unwrap_or("").to_string();
+		let query = field(data, "query");
+		let wanted = self.state.borrow().gif_query.as_ref() == Some(&query);
+		if data.get("failed").and_then(|f| f.as_bool()).unwrap_or(false) {
+			if wanted {
+				// Forgotten, so that searching for it again asks again.
+				self.state.borrow_mut().gif_query = None;
+				self.announce(crate::i18n::tr("Couldn't load GIFs. Check your internet connection and try again."));
+			}
+			return;
+		}
+		let provider = field(data, "provider");
+		let gifs = data
+			.get("gifs")
+			.and_then(|g| g.as_array())
+			.map(|gifs| {
+				gifs.iter()
+					.map(|g| Gif {
+						label: field(g, "label"),
+						url: field(g, "url"),
+						still: field(g, "still"),
+						provider: provider.clone(),
+					})
+					.collect()
+			})
+			.unwrap_or_default();
+		self.state.borrow_mut().gif_results.insert(query.clone(), GifResults { gifs, provider });
+		if wanted {
+			self.show_gifs(&query);
+		}
+	}
+
+	fn show_gifs(&self, query: &str) {
+		let (labels, provider) = {
+			let mut s = self.state.borrow_mut();
+			let Some(results) = s.gif_results.get(query) else { return };
+			let provider = if results.provider == "klipy" { "Klipy" } else { "GIPHY" };
+			let gifs = results.gifs.clone();
+			let labels: Vec<String> =
+				gifs.iter().map(|g| if g.label.is_empty() { "GIF".to_string() } else { g.label.clone() }).collect();
+			s.shown_gifs = gifs;
+			(labels, provider)
+		};
+		let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+		self.gif_list.set_items(&label_refs);
+		if !labels.is_empty() {
+			self.gif_list.set_selection(0, true);
+		}
+		self.gif_credit.set_label(&crate::i18n::tr_fmt("Powered by {}", &[&provider]));
+		self.announce(&match labels.len() {
+			0 => crate::i18n::tr("No GIFs found.").to_string(),
+			1 => crate::i18n::tr_fmt("1 GIF from {}.", &[&provider]),
+			n => crate::i18n::tr_fmt("{} GIFs from {}.", &[&n, &provider]),
+		});
+	}
+
+	fn pick_gif(&self) {
+		let Some(row) = self.gif_list.get_selection() else { return };
+		let gif = self.state.borrow().shown_gifs.get(row as usize).cloned();
+		if let Some(gif) = gif {
+			self.close_with(PanelChoice::Gif(gif));
+		}
+	}
 }
 
 pub fn show_emoji_panel(
@@ -418,8 +583,43 @@ pub fn show_emoji_panel(
 	sticker_sizer.add_sizer(&sticker_buttons, 0, SizerFlag::Left | SizerFlag::Bottom, 10);
 	sticker_page.set_sizer(sticker_sizer, true);
 
+	let gif_page = Panel::builder(&notebook).build();
+	theme::style_content(&gif_page);
+	let gif_sizer = BoxSizer::builder(Orientation::Vertical).build();
+	let gif_search_label = StaticText::builder(&gif_page).with_label(crate::i18n::tr("Search GIFs")).build();
+	theme::style_muted_label(&gif_search_label);
+	gif_sizer.add(&gif_search_label, 0, SizerFlag::Left | SizerFlag::Top, 10);
+	let gif_search = TextCtrl::builder(&gif_page).with_style(TextCtrlStyle::ProcessEnter).build();
+	gif_search.set_font(&theme::Fonts::body());
+	gif_sizer.add(&gif_search, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 10);
+	let category_row = BoxSizer::builder(Orientation::Horizontal).build();
+	let category_label = StaticText::builder(&gif_page).with_label(crate::i18n::tr("Category:")).build();
+	let gif_category = ComboBox::builder(&gif_page)
+		.with_string_choices(&gif_category_names())
+		.with_style(ComboBoxStyle::ReadOnly)
+		.build();
+	gif_category.set_font(&theme::Fonts::body());
+	gif_category.set_selection(0);
+	category_row.add(&category_label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, 6);
+	category_row.add(&gif_category, 1, SizerFlag::empty(), 0);
+	gif_sizer.add_sizer(&category_row, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 10);
+	let gif_list = ListBox::builder(&gif_page).build();
+	crate::ui::type_ahead::attach(gif_list);
+	gif_list.set_font(&theme::Fonts::body());
+	gif_sizer.add(&gif_list, 1, SizerFlag::Expand | SizerFlag::All, 10);
+	let gif_bottom = BoxSizer::builder(Orientation::Horizontal).build();
+	let send_gif_btn = Button::builder(&gif_page).with_label(crate::i18n::tr("&Send GIF")).build();
+	let gif_credit =
+		StaticText::builder(&gif_page).with_label(&crate::i18n::tr_fmt("Powered by {}", &[&"GIPHY"])).build();
+	theme::style_muted_label(&gif_credit);
+	gif_bottom.add(&send_gif_btn, 0, SizerFlag::Right, 8);
+	gif_bottom.add(&gif_credit, 0, SizerFlag::AlignCenterVertical, 0);
+	gif_sizer.add_sizer(&gif_bottom, 0, SizerFlag::Left | SizerFlag::Bottom, 10);
+	gif_page.set_sizer(gif_sizer, true);
+
 	notebook.add_page(&emoji_page, crate::i18n::tr("Emoji"), !stickers, None);
 	notebook.add_page(&sticker_page, crate::i18n::tr("Stickers"), stickers, None);
+	notebook.add_page(&gif_page, crate::i18n::tr("GIFs"), false, None);
 	outer.add(&notebook, 1, SizerFlag::Expand | SizerFlag::All, 5);
 
 	let announcer = StaticText::builder(&dialog).with_label("").build();
@@ -438,6 +638,10 @@ pub fn show_emoji_panel(
 		emoji_list,
 		sticker_set,
 		sticker_list,
+		gif_search,
+		gif_category,
+		gif_list,
+		gif_credit,
 		announcer,
 		emoji,
 		state: RefCell::new(PanelState { has_recent_group, ..Default::default() }),
@@ -449,26 +653,7 @@ pub fn show_emoji_panel(
 	emoji_search.on_text_changed(move |_| p.show_emoji());
 	let p = panel.clone();
 	emoji_search.on_text_enter(move |_| p.pick_emoji());
-	// Down Arrow goes on to the results, as from a search box with
-	// suggestions.
-	let p = panel.clone();
-	emoji_search.on_key_down(move |event| {
-		if let WindowEventData::Keyboard(ref key) = event
-			&& crate::ui::keys::is_down(key.get_key_code())
-			&& !key.control_down()
-			&& !key.alt_down()
-			&& !key.shift_down()
-			&& p.emoji_list.get_count() > 0
-		{
-			if p.emoji_list.get_selection().is_none() {
-				p.emoji_list.set_selection(0, true);
-			}
-			p.emoji_list.set_focus();
-			event.skip(false);
-			return;
-		}
-		event.skip(true);
-	});
+	down_goes_to_list(emoji_search, emoji_list);
 	let p = panel.clone();
 	emoji_group.on_selection_changed(move |_| {
 		if !p.emoji_search.get_value().trim().is_empty() {
@@ -499,6 +684,45 @@ pub fn show_emoji_panel(
 	crate::ui::keys::on_enter(&sticker_list, Rc::default(), move || p.pick_sticker());
 	let p = panel.clone();
 	file_btn.on_click(move |_| p.close_with(PanelChoice::StickerFile));
+
+	// GIFs are asked for once their tab is opened, then after a pause in the
+	// typing or in the move through the categories.
+	let gif_settle = Rc::new(Timer::new(&dialog));
+	let p = panel.clone();
+	gif_settle.on_tick(move |_| p.load_gifs());
+	let p = panel.clone();
+	notebook.on_page_changed(move |event| {
+		if event.get_selection() == Some(GIF_PAGE) {
+			p.load_gifs();
+		}
+	});
+	let settle_search = gif_settle.clone();
+	gif_search.on_text_changed(move |_| {
+		settle_search.stop();
+		settle_search.start(600, true);
+	});
+	let settle_enter = gif_settle.clone();
+	let p = panel.clone();
+	gif_search.on_text_enter(move |_| {
+		settle_enter.stop();
+		p.load_gifs();
+	});
+	down_goes_to_list(gif_search, gif_list);
+	let settle_category = gif_settle.clone();
+	let p = panel.clone();
+	gif_category.on_selection_changed(move |_| {
+		if !p.gif_search.get_value().trim().is_empty() {
+			p.gif_search.set_value("");
+		}
+		settle_category.stop();
+		settle_category.start(400, true);
+	});
+	let p = panel.clone();
+	send_gif_btn.on_click(move |_| p.pick_gif());
+	let p = panel.clone();
+	gif_list.on_item_double_clicked(move |_| p.pick_gif());
+	let p = panel.clone();
+	crate::ui::keys::on_enter(&gif_list, Rc::default(), move || p.pick_gif());
 	close_btn.on_click(move |_| dialog.end_modal(ID_CANCEL));
 	crate::ui::keys::escape_cancels_anywhere(dialog);
 
@@ -514,6 +738,7 @@ pub fn show_emoji_panel(
 	store(None);
 	let choice = panel.state.borrow_mut().choice.take();
 	settle.stop();
+	gif_settle.stop();
 	dialog.destroy();
 	choice
 }

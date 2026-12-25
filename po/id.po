@@ -10623,3 +10623,47 @@ msgstr ""
 msgid "Checking for updates..."
 msgstr ""
 
+msgid "&Send GIF"
+msgstr "&Kirim GIF"
+
+msgid "1 GIF from {}."
+msgstr "1 GIF dari {}."
+
+msgid "Couldn't load GIFs. Check your internet connection and try again."
+msgstr "Tidak dapat memuat GIF. Periksa koneksi internet Anda dan coba lagi."
+
+msgid "Couldn't send the GIF."
+msgstr "Tidak dapat mengirim GIF."
+
+msgid "GIFs"
+msgstr "GIF"
+
+msgid "Haha"
+msgstr "Haha"
+
+msgid "Love"
+msgstr "Cinta"
+
+msgid "No GIFs found."
+msgstr "Tidak ada GIF yang ditemukan."
+
+msgid "Powered by {}"
+msgstr "Didukung oleh {}"
+
+msgid "Sad"
+msgstr "Sedih"
+
+msgid "Search GIFs"
+msgstr "Cari GIF"
+
+msgid "Sending GIF..."
+msgstr "Mengirim GIF..."
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Trending"
+msgstr "Trending"
+
+msgid "{} GIFs from {}."
+msgstr "{} GIF dari {}."

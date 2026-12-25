@@ -10624,3 +10624,47 @@ msgstr ""
 msgid "Checking for updates..."
 msgstr ""
 
+msgid "&Send GIF"
+msgstr "&Envoyer le GIF"
+
+msgid "1 GIF from {}."
+msgstr "1 GIF de {}."
+
+msgid "Couldn't load GIFs. Check your internet connection and try again."
+msgstr "Impossible de charger les GIF. Vérifiez votre connexion Internet et réessayez."
+
+msgid "Couldn't send the GIF."
+msgstr "Impossible d'envoyer le GIF."
+
+msgid "GIFs"
+msgstr "GIF"
+
+msgid "Haha"
+msgstr "Haha"
+
+msgid "Love"
+msgstr "Amour"
+
+msgid "No GIFs found."
+msgstr "Aucun GIF trouvé."
+
+msgid "Powered by {}"
+msgstr "Fourni par {}"
+
+msgid "Sad"
+msgstr "Triste"
+
+msgid "Search GIFs"
+msgstr "Rechercher des GIF"
+
+msgid "Sending GIF..."
+msgstr "Envoi du GIF..."
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Trending"
+msgstr "Tendances"
+
+msgid "{} GIFs from {}."
+msgstr "{} GIF de {}."

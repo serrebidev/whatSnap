@@ -10885,3 +10885,47 @@ msgstr ""
 msgid "Checking for updates..."
 msgstr ""
 
+msgid "&Send GIF"
+msgstr "&إرسال GIF"
+
+msgid "1 GIF from {}."
+msgstr "صورة GIF واحدة من {}."
+
+msgid "Couldn't load GIFs. Check your internet connection and try again."
+msgstr "تعذر تحميل صور GIF. تحقق من اتصالك بالإنترنت وحاول مرة أخرى."
+
+msgid "Couldn't send the GIF."
+msgstr "تعذر إرسال GIF."
+
+msgid "GIFs"
+msgstr "صور GIF"
+
+msgid "Haha"
+msgstr "هاها"
+
+msgid "Love"
+msgstr "حب"
+
+msgid "No GIFs found."
+msgstr "لم يتم العثور على صور GIF."
+
+msgid "Powered by {}"
+msgstr "مقدم من {}"
+
+msgid "Sad"
+msgstr "حزين"
+
+msgid "Search GIFs"
+msgstr "ابحث عن صور GIF"
+
+msgid "Sending GIF..."
+msgstr "جارٍ إرسال GIF..."
+
+msgid "TV"
+msgstr "تلفاز"
+
+msgid "Trending"
+msgstr "الرائج"
+
+msgid "{} GIFs from {}."
+msgstr "{} صور GIF من {}."

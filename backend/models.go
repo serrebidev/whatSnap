@@ -106,6 +106,8 @@ type SendAttachmentData struct {
 	Waveform    []int  `json:"waveform"`
 	Thumbnail   string `json:"thumbnail"`
 	GifPlayback bool   `json:"gif_playback"`
+	GifLabel    string `json:"gif_label"`
+	GifProvider string `json:"gif_provider"`
 	ViewOnce    bool   `json:"view_once"`
 	ReplyToID   string `json:"reply_to_id"`
 	ReplySender string `json:"reply_to_sender"`

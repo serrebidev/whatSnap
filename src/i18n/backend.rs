@@ -116,7 +116,7 @@ static RICH_PREFIX_TEXTS: [&str; 11] = [
 ];
 
 /// Error and status messages said exactly like this.
-static BACKEND_TEXTS: [&str; 124] = [
+static BACKEND_TEXTS: [&str; 125] = [
 	"Invalid call link",
 	"This call is full.",
 	"Please update WhatsApp to join this call.",
@@ -209,6 +209,7 @@ static BACKEND_TEXTS: [&str; 124] = [
 	"That status update isn't here any more.",
 	"That isn't a sticker that can be added to favorites.",
 	"Couldn't load this sticker pack.",
+	"Couldn't send the GIF.",
 	"WhatsApp error 479: Failed to delete for everyone. The message key mismatch or the revoke time limit expired.",
 	"WhatsApp doesn't allow Nobody for Groups privacy.",
 	"Couldn't change that privacy setting on WhatsApp.",
