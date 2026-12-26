@@ -6488,6 +6488,9 @@ msgstr ""
 msgid "Screen Sharing"
 msgstr ""
 
+msgid "Screen sharing isn't available on Linux yet."
+msgstr ""
+
 msgid "Screen sharing isn't ready yet - wait for the call to connect."
 msgstr ""
 
@@ -8151,6 +8154,12 @@ msgid "Video call {}"
 msgstr ""
 
 msgid "Video from {}"
+msgstr ""
+
+msgid "Video isn't available on Linux yet."
+msgstr ""
+
+msgid "Video playback isn't available on Linux yet."
 msgstr ""
 
 msgid "Video you sent"
@@ -9949,3 +9958,4 @@ msgstr ""
 
 msgid "Åland Islands"
 msgstr ""
+

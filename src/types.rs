@@ -118,7 +118,7 @@ pub enum UiCommand {
 	FinishAccountRemoval(String),
 	#[cfg(target_os = "linux")]
 	LinuxUpdate(crate::platform::update_check::Outcome),
-	/// The executable on disk was replaced under the running copy (a DNF
+	/// The executable on disk was replaced under the running copy (a package
 	/// upgrade): restart onto the new binary once nothing is in flight.
 	#[cfg(target_os = "linux")]
 	BinaryReplaced,

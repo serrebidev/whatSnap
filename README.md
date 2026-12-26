@@ -56,6 +56,7 @@ The Linux port uses GTK 3. Video calls, sharing the screen or the computer's sou
 
 - `target\release\whatSnap_setup.exe`, the installer.
 - `target\release\whatSnap.zip`, the portable version.
+- On Linux, only `target/release/whatSnap.tar.gz`.
 
 `cargo release` builds for the architecture of the machine it runs on. On an arm64 machine the files are named `whatSnap_setup-arm64.exe` and `whatSnap-arm64.zip`, and the update check in an arm64 build looks for those names.
 
@@ -63,13 +64,13 @@ It reads the version from `Cargo.toml`. You don't need to install Inno Setup: if
 
 ### Update Signatures
 
-whatSnap updates itself with [ship-shape](https://crates.io/crates/ship-shape). It installs an update only when the update's minisign signature verifies with the public key in `src/platform/update_check.rs`. When the `MINISIGN_KEY` and `MINISIGN_PASSWORD` environment variables are set, `cargo release` signs the zip and the installer, and writes a `.minisig` file beside each one. Without the key, it makes the files but doesn't sign them. To sign other files, use `cargo run -p xtask -- sign <file>`.
+whatSnap updates itself with [ship-shape](https://crates.io/crates/ship-shape). It installs an update only when the update's minisign signature verifies with the public key in `src/platform/update_check.rs`. On Linux it extracts the new `whatSnap.tar.gz` over its own folder, and in a folder it can't write to, such as one a package manager installed, it leaves updating to that package manager. When the `MINISIGN_KEY` and `MINISIGN_PASSWORD` environment variables are set, `cargo release` signs the packages, and writes a `.minisig` file beside each one. Without the key, it makes the files but doesn't sign them. To sign other files, use `cargo run -p xtask -- sign <file>`.
 
 ### Releases
 
 GitHub Actions builds each push to `master` and each pull request into it. There are two kinds of release:
 
-- Development Build: each push to `master`, or a manually dispatched build on `master` (including daily WhatsApp version updates), replaces the `latest` release. Its notes list the 50 most recent commits, newest first, as `- <7-character hash> <subject>`, always including the built commit even when it has a version tag. The update check reads these lines; since 0.2.0 it only follows the Development Build.
+- Development Build: each push to `master`, or a manually dispatched build on `master` (including daily WhatsApp version updates), replaces the `latest` release, for Windows and for Linux on x64. Its notes list the 50 most recent commits, newest first, as `- <7-character hash> <subject>`, always including the built commit even when it has a version tag. The update check reads these lines; since 0.2.0 it only follows the Development Build.
 - Stable releases: to publish one, set the version in `Cargo.toml` and commit. Then push a tag with the same version, for example `v0.1.0`, or make it on GitHub with "Draft a new release", choosing a new tag on `master`. The release workflow checks that the tag and `Cargo.toml` agree, builds and signs the files, and attaches them to the release. Write the changelog on the release page. Since 0.2.0 the app no longer offers a stable channel, so a version tag only matters to copies older than 0.2.0 that still follow it.
 
 Both workflows need the `MINISIGN_KEY` and `MINISIGN_PASSWORD` secrets.

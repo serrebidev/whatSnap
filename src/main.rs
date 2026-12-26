@@ -687,7 +687,7 @@ fn main() {
 		audio::device_watch::start(ui_tx.clone());
 
 		#[cfg(target_os = "linux")]
-		platform::update_check::watch_running_binary(ui_tx.clone());
+		platform::binary_watch::start(ui_tx.clone());
 
 		#[cfg(target_os = "windows")]
 		{

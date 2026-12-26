@@ -67,7 +67,7 @@ fn restart(parts: &Rc<WindowParts>, hidden: bool) {
 	crate::platform::tray::quit_app(&parts.tray_icon, &[parts.frame, parts.call_parts.frame]);
 }
 
-/// A DNF upgrade replaced the running executable on disk. Restart onto the
+/// A package upgrade replaced the running executable on disk. Restart onto the
 /// new copy, unless something is in flight that a restart would cut off; the
 /// watcher asks again every so often, so a call or unsent text only delays
 /// the restart, never loses it. Unsent composer text counts as in flight:

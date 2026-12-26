@@ -20,7 +20,7 @@ fn main() -> Result<()> {
 		Some("sign") => sign(&args.map(PathBuf::from).collect::<Vec<_>>()),
 		_ => {
 			println!("Tasks:");
-			println!("	release	Build whatSnap for this machine's architecture and package the zip and the installer");
+			println!("	release	Build whatSnap for this machine's architecture and package it");
 			println!("	sign <file>...	Sign files with the key in MINISIGN_KEY");
 			Ok(())
 		}
@@ -57,6 +57,9 @@ fn build_release(root: &Path, packages: &[&str]) -> Result<()> {
 }
 
 fn release() -> Result<()> {
+	if cfg!(target_os = "linux") {
+		return release_linux();
+	}
 	let root = project_root();
 	let minisign = Minisign::from_env()?;
 	build_release(&root, &[])?;
@@ -98,9 +101,51 @@ fn release() -> Result<()> {
 		artifacts.push(setup);
 	}
 
+	sign_artifacts(minisign, &artifacts)
+}
+
+/// Builds whatSnap.tar.gz: whatSnap, its backend and the libraries they need, with no folder
+/// around them, because the update check extracts it over the folder whatSnap runs from.
+fn release_linux() -> Result<()> {
+	let root = project_root();
+	let minisign = Minisign::from_env()?;
+	build_release(&root, &[])?;
+	let target_dir = root.join("target").join("release");
+	let bundle = target_dir.join("bundle");
+	run(Command::new("bash")
+		.arg(root.join("tools").join("linux").join("bundle-deps.sh"))
+		.arg(target_dir.join("whatSnap"))
+		.arg(&bundle))?;
+	for (name, path) in [
+		("LICENSE", root.join("LICENSE")),
+		("THIRD-PARTY-NOTICES.md", root.join("THIRD-PARTY-NOTICES.md")),
+		("backend/LICENSE", root.join("backend").join("LICENSE")),
+		("readme.html", target_dir.join("readme.html")),
+	] {
+		std::fs::copy(&path, bundle.join(name)).map_err(|e| format!("{}: {e}", path.display()))?;
+	}
+	let archive = target_dir.join(format!("whatSnap{}.tar.gz", asset_suffix()));
+	run(Command::new("tar").args(["--owner=0", "--group=0", "-czf"]).arg(&archive).arg("-C").arg(&bundle).args([
+		"whatSnap",
+		"whatSnap.bin",
+		"backend",
+		"lib",
+		"LICENSE",
+		"THIRD-PARTY-NOTICES.md",
+		"readme.html",
+	]))?;
+	println!("Created {}", archive.display());
+	sign_artifacts(minisign, &[archive])
+}
+
+fn run(command: &mut Command) -> Result<()> {
+	if command.status()?.success() { Ok(()) } else { Err(format!("{command:?} failed").into()) }
+}
+
+fn sign_artifacts(minisign: Option<Minisign>, artifacts: &[PathBuf]) -> Result<()> {
 	match minisign {
 		Some(minisign) => {
-			for artifact in &artifacts {
+			for artifact in artifacts {
 				println!("Signed {}", minisign.sign(artifact)?.display());
 			}
 		}

@@ -10929,3 +10929,13 @@ msgstr "الرائج"
 
 msgid "{} GIFs from {}."
 msgstr "{} صور GIF من {}."
+
+msgid "Screen sharing isn't available on Linux yet."
+msgstr ""
+
+msgid "Video isn't available on Linux yet."
+msgstr ""
+
+msgid "Video playback isn't available on Linux yet."
+msgstr ""
+

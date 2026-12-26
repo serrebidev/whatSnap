@@ -2,6 +2,8 @@ pub mod accounts;
 pub mod announce;
 pub mod app_link;
 pub mod autostart;
+#[cfg(target_os = "linux")]
+pub mod binary_watch;
 pub mod clipboard;
 pub mod crash_log;
 pub mod credentials;

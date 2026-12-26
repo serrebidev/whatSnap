@@ -9,6 +9,7 @@ BIN=${1:-target/release/whatSnap}
 OUT=${2:-dist/whatSnap-linux-$(uname -m)}
 BACKEND="$(dirname "$BIN")/backend/backend"
 
+rm -rf "$OUT/lib"
 mkdir -p "$OUT/lib" "$OUT/backend"
 cp "$BIN" "$OUT/whatSnap.bin"
 cp "$BACKEND" "$OUT/backend/backend"

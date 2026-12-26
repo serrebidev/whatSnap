@@ -90,8 +90,83 @@ jobs:
       run: |
         echo "Installer (${{ matrix.arch }}): ${{ steps.upload-setup.outputs.artifact-url }}" >> $env:GITHUB_STEP_SUMMARY
 
+  # One x64 package, built on Debian 13 so that it also runs on newer systems.
+  build-linux:
+    if: github.repository_owner == 'aryanchoudharypro'
+    runs-on: ubuntu-24.04
+    container: debian:13
+    steps:
+    - name: Install build dependencies
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends \
+          build-essential cmake ninja-build pkg-config perl curl \
+          ca-certificates git file gettext \
+          libgtk-3-dev libglib2.0-dev libssl-dev libclang-dev clang libasound2-dev \
+          ffmpeg libx11-dev libxext-dev patchelf xvfb xauth dbus procps
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    # The checkout belongs to another user than the container's, and git reads no
+    # commit from it otherwise. The update check compares that commit.
+    - name: Let git read the checkout
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        toolchain: stable
+    - name: Install Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: backend/go.mod
+        cache-dependency-path: backend/go.sum
+    - name: Cache Rust build artifacts
+      uses: Swatinem/rust-cache@v2
+    - name: Run tests
+      run: cargo test --workspace
+    - name: Run backend tests
+      working-directory: backend
+      run: |
+        go vet ./...
+        go test ./...
+    # Produces target/release/whatSnap.tar.gz with a .minisig signature that the in-app
+    # update check verifies.
+    - name: Build and sign
+      env:
+        MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      run: cargo release
+    - name: Check the build knows its commit
+      run: grep -qa "$(git rev-parse HEAD)" target/release/bundle/whatSnap.bin
+    - name: Smoke test on Debian 13
+      run: bash tools/linux/smoke-test.sh target/release/whatSnap.tar.gz
+    - name: Upload package
+      uses: actions/upload-artifact@v7
+      with:
+        name: whatSnap-linux-x64
+        path: target/release/whatSnap*.tar.gz*
+        if-no-files-found: error
+        retention-days: 1
+
+  smoke-fedora:
+    needs: [build-linux]
+    runs-on: ubuntu-24.04
+    container: fedora:45
+    steps:
+    - name: Install what the smoke test needs
+      run: dnf install -y alsa-lib xorg-x11-server-Xvfb xauth dbus-daemon procps-ng git tar gzip
+    - name: Checkout repository
+      uses: actions/checkout@v7
+    - name: Download package
+      uses: actions/download-artifact@v8
+      with:
+        name: whatSnap-linux-x64
+    - name: Smoke test on Fedora 45
+      run: bash tools/linux/smoke-test.sh whatSnap.tar.gz
+
   release:
-    needs: [build-windows]
+    needs: [build-windows, build-linux, smoke-fedora]
     runs-on: ubuntu-latest
     # The daily WhatsApp version job uses workflow_dispatch because its token's push
     # doesn't trigger workflows. Those builds must publish updates too.
@@ -109,12 +184,12 @@ jobs:
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - name: Download installers and portable zips
+    - name: Download the packages
       uses: actions/download-artifact@v8
       with:
-        pattern: whatSnap-windows-*
+        pattern: whatSnap-*
         merge-multiple: true
-        path: windows-build
+        path: packages
     # The update check's dev channel reads these lines, newest first, as
     # "- <7-character hash> <subject>", to tell a build which commits are new to it.
     # Always include HEAD, even when it has a version tag. A tag..HEAD range is
@@ -150,7 +225,7 @@ jobs:
         tag_name: latest
         name: Development Build
         body_path: dev-release-notes.md
-        files: windows-build/*
+        files: packages/*
         prerelease: true
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

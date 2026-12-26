@@ -1844,7 +1844,7 @@ fn run_render_session(
 	stream.play()?;
 	log_line("render stream started (cpal)");
 
-	let mut dsp = RenderDsp::new(sample_rate, channels, dsp.played.clone(), dsp.starved.clone(), dsp.accum_len.clone());
+	dsp.set_output(sample_rate, channels);
 	// 10 ms of device-rate audio per block, the size the WASAPI event loop
 	// typically filled per event.
 	let block_len = (sample_rate as usize / 100).max(1) * channels as usize;
