@@ -820,6 +820,8 @@ pub(crate) struct CallVideo {
 	/// shown under their name while it rings.
 	pub(crate) peer_phone: Option<String>,
 	pub(crate) peer_camera_on: Option<bool>,
+	/// Who has the camera on in a group call, by JID.
+	pub(crate) group_cameras: std::collections::HashSet<String>,
 	pub(crate) local_camera_on: bool,
 	/// Whether we're sharing the screen. Over the call's one video stream
 	/// this and `local_camera_on` are never both true; a dual-stream share

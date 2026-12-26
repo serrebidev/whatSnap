@@ -96,10 +96,13 @@ func (acc *Account) handleJoinGroupCall(raw json.RawMessage) {
 		}
 		var groupJID types.JID
 		voiceChat := false
+		// A call someone else started is an incoming one, also when joined late.
+		incoming := true
 		for _, c := range acc.callClient.JoinableCalls() {
 			if c.CallID == data.CallID {
 				groupJID = c.GroupJID
 				voiceChat = c.VoiceChat
+				incoming = !acc.isOwnJID(c.Creator)
 			}
 		}
 		if voiceChat && !acc.voiceChatsEnabled() {
@@ -118,7 +121,7 @@ func (acc *Account) handleJoinGroupCall(raw json.RawMessage) {
 		if !groupJID.IsEmpty() {
 			chat = groupJID
 		}
-		acc.trackLiveCall(call.ID(), chat, types.EmptyJID, false, data.Video, true)
+		acc.trackLiveCall(call.ID(), chat, types.EmptyJID, incoming, data.Video, true)
 		if voiceChat {
 			acc.updateLiveCall(call.ID(), func(c *liveCall) { c.voiceChat = true })
 		}

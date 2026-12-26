@@ -127,6 +127,9 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 							crate::ui_commands::calls::toggle_camera(state, parts);
 						}
 					} else {
+						// A call without sound or its buttons is no call.
+						let leave = serde_json::json!({ "action": "leave_call", "data": { "call_id": call_id } });
+						let _ = s.ws_tx.send(leave.to_string());
 						announce_call(parts, crate::i18n::tr("Failed to start audio stream."), Priority::High);
 					}
 				}
@@ -259,7 +262,10 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				let call_id = data.get("call_id").and_then(|c| c.as_str()).unwrap_or("");
 				let s = state.borrow();
 				if s.active_call_id.as_deref() == Some(call_id) {
-					let name = if s.call_peer_name.is_empty() {
+					let named = data.get("name").and_then(|n| n.as_str()).unwrap_or("");
+					let name = if !named.is_empty() {
+						named.to_string()
+					} else if s.call_peer_name.is_empty() {
 						crate::i18n::tr("The other person").to_string()
 					} else {
 						s.call_peer_name.clone()
@@ -461,8 +467,24 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				if s.active_call_id.as_deref() != Some(call_id) {
 					return true;
 				}
-				let announcement =
-					peer_video_announcement(event, s.call_video.peer_camera_on, s.call_video.peer_name.as_deref());
+				let is_group = s.call_participants.len() > 1 || s.call_video.peer_name.is_none();
+				let from = data.get("jid").and_then(|j| j.as_str()).unwrap_or("");
+				let announcement = if is_group {
+					let was_on = s.call_video.group_cameras.contains(from);
+					match event {
+						"on" | "upgrade_requested" => {
+							s.call_video.group_cameras.insert(from.to_string());
+						}
+						"off" => {
+							s.call_video.group_cameras.remove(from);
+						}
+						_ => {}
+					}
+					let name = data.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty());
+					peer_video_announcement(event, Some(was_on), name)
+				} else {
+					peer_video_announcement(event, s.call_video.peer_camera_on, s.call_video.peer_name.as_deref())
+				};
 				match event {
 					// The backend accepts a switch to video at once, as WhatsApp
 					// does, so a request means their camera is coming on.
@@ -781,13 +803,17 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 			}
 		}
 		"backend_restarted" => {
-			let call_id = {
+			let (call_id, placing) = {
 				let mut s = state.borrow_mut();
 				if s.call_waiting.is_some() {
 					crate::ui_commands::calls::clear_waiting_call(&mut s, parts);
 				}
-				s.active_call_id.clone()
+				(s.active_call_id.clone(), s.call_placing)
 			};
+			// Nothing will come of a call the old backend was still placing.
+			if placing {
+				handle("call_failed", &serde_json::json!({ "type": "call_failed" }), state, parts);
+			}
 			if let Some(call_id) = call_id {
 				let ended = serde_json::json!({
 					"type": "call_ended",
@@ -1114,7 +1140,6 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 						is_video,
 					));
 					parts.call_parts.caller_info.show(true);
-					parts.call_parts.mute_btn.set_label(crate::i18n::tr("Mute microphone"));
 					parts.call_parts.mute_btn.show(true);
 					parts.call_parts.camera_btn.set_label(crate::i18n::tr("Turn camera on"));
 					parts.call_parts.camera_btn.show(true);

@@ -289,6 +289,9 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if !c.connected.IsZero() {
+			acc.updateLiveCallRow(callID, c, duration)
+		}
 		return
 	}
 	acc.storeCallRecord(callRecord{
@@ -321,6 +324,33 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 		"call_id":   callID,
 		"is_video":  c.video,
 	})
+}
+
+// updateLiveCallRow rewrites the entry of a group call that was missed or left
+// and then joined: the call was taken after all, for as long as both parts
+// together. The phone's own record is left alone.
+func (acc *Account) updateLiveCallRow(callID string, c *liveCall, duration int64) {
+	// Source of truth: WA Web WAWebVoipHandleNativeCallEventCallLogHandlers handleCallEnding generates the call log entry again each time a call ends.
+	var fromMe, authoritative int
+	var before int64
+	err := acc.db.QueryRow(`SELECT from_me, COALESCE(duration, 0), authoritative FROM call_records WHERE call_id = ?`, callID).
+		Scan(&fromMe, &before, &authoritative)
+	if err != nil || authoritative == 1 {
+		return
+	}
+	total := before + duration
+	joined := *c
+	joined.incoming = fromMe == 0
+	joined.connected = time.Unix(0, 0)
+	text := liveCallText(&joined, "", time.Unix(total, 0))
+	if _, err = acc.db.Exec(`UPDATE call_records SET result = 'connected', duration = ?, text = ? WHERE call_id = ?`, total, text, callID); err != nil {
+		log.Printf("live call log: updating %s failed: %v", callID, err)
+		return
+	}
+	id := "call:" + callID
+	acc.db.Exec(`UPDATE messages SET text = ? WHERE id = ?`, text, id)
+	acc.broadcastEvent("message_updated", map[string]interface{}{"jid": c.chatJID, "message_id": id, "text": text})
+	acc.broadcastEvent("call_logs_changed", map[string]interface{}{})
 }
 
 // noteAcceptedElsewhereTerminate rewrites a call this device logged as missed

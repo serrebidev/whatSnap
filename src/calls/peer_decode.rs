@@ -39,8 +39,6 @@ pub(crate) enum Incoming {
 	},
 	/// The call's audio rate changed (16000, 24000 or 48000).
 	AudioRate(u32),
-	/// Whether to encode with DTX ([4][on u8]).
-	AudioDTX(bool),
 	/// A new Opus stream: the render thread fills in from this jitter buffer
 	/// when it runs dry.
 	OpusStream(SharedJitter),

@@ -16,12 +16,12 @@ use windows::{
 			IMFSourceReader, IMFTransform, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK,
 			MF_E_TRANSFORM_NEED_MORE_INPUT, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
 			MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG2_PROFILE, MF_MT_SUBTYPE,
-			MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
-			MF_SOURCE_READERF_ENDOFSTREAM, MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
-			MFCreateSourceReaderFromMediaSource, MFMediaType_Video, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,
-			MFT_MESSAGE_NOTIFY_END_OF_STREAM, MFT_MESSAGE_NOTIFY_END_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
-			MFT_OUTPUT_DATA_BUFFER, MFVideoFormat_H264, MFVideoFormat_NV12, MFVideoInterlace_Progressive,
-			eAVEncCommonRateControlMode_CBR, eAVEncH264VProfile_Base,
+			MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
+			MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READERF_ENDOFSTREAM, MFCreateAttributes, MFCreateMediaType,
+			MFCreateMemoryBuffer, MFCreateSample, MFCreateSourceReaderFromMediaSource, MFMediaType_Video,
+			MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_END_OF_STREAM, MFT_MESSAGE_NOTIFY_END_STREAMING,
+			MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_OUTPUT_DATA_BUFFER, MFVideoFormat_H264, MFVideoFormat_NV12,
+			MFVideoInterlace_Progressive, eAVEncCommonRateControlMode_CBR, eAVEncH264VProfile_Base,
 		},
 		System::{
 			Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
@@ -67,6 +67,8 @@ const MIN_BITRATE: u32 = 35_000;
 /// `set_video_network_feedback`); the encoder thread applies it between frames.
 static VIDEO_TARGET_BPS: AtomicU32 = AtomicU32::new(TARGET_BITRATE);
 static VIDEO_CAP_BPS: AtomicU32 = AtomicU32::new(TARGET_BITRATE);
+/// What the other side said its downlink carries in this call, 0 while unknown.
+static PEER_DOWNLINK_BPS: AtomicU32 = AtomicU32::new(0);
 /// How many sources are being sent now.
 static SENDING: AtomicUsize = AtomicUsize::new(0);
 
@@ -147,8 +149,9 @@ pub(crate) fn set_peer_downlink(bps: u64) {
 	if bps == 0 {
 		return;
 	}
+	PEER_DOWNLINK_BPS.store(bps.min(u32::MAX as u64) as u32, Ordering::Relaxed);
 	let current = VIDEO_TARGET_BPS.load(Ordering::Relaxed);
-	let next = ((bps as f64 * PEER_DOWNLINK_SHARE) as u32).clamp(MIN_BITRATE, current.max(MIN_BITRATE));
+	let next = downlink_ceiling(current).unwrap_or(current);
 	if next != current {
 		VIDEO_TARGET_BPS.store(next, Ordering::Relaxed);
 		log_line(&format!(
@@ -158,6 +161,25 @@ pub(crate) fn set_peer_downlink(bps: u64) {
 			bps / 1000
 		));
 	}
+}
+
+/// `bps` held under what the other side's downlink takes, once it is known.
+fn downlink_ceiling(bps: u32) -> Option<u32> {
+	let downlink = PEER_DOWNLINK_BPS.load(Ordering::Relaxed);
+	(downlink > 0).then(|| ((downlink as f64 * PEER_DOWNLINK_SHARE) as u32).clamp(MIN_BITRATE, bps.max(MIN_BITRATE)))
+}
+
+/// Where a source with this cap starts. The downlink counts here too: it is
+/// said when the other side's camera comes on, often before ours does. A second
+/// source, or one opened again, goes on from what the network took so far.
+fn start_bitrate(cap: u32, resumed: bool) -> u32 {
+	let bps = if resumed { VIDEO_TARGET_BPS.load(Ordering::Relaxed).min(cap) } else { cap };
+	downlink_ceiling(bps).unwrap_or(bps)
+}
+
+/// Forgets the last call's network.
+pub(crate) fn reset_for_new_call() {
+	PEER_DOWNLINK_BPS.store(0, Ordering::Relaxed);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -253,7 +275,7 @@ fn run(
 		if let VideoSource::Screen(target) = source {
 			log_line(&format!("Opening screen share session for {target:?}"));
 		}
-		match open_session(target_port, source, device_name.as_deref()) {
+		match open_session(target_port, source, device_name.as_deref(), ever_opened) {
 			Ok(mut session) => {
 				if matches!(source, VideoSource::Screen(_)) {
 					log_line("Screen share session open");
@@ -389,7 +411,13 @@ fn build_video_type(
 	}
 }
 
-fn open_session(target_port: u16, source: VideoSource, device_name: Option<&str>) -> crate::error::Result<Session> {
+/// `again`: the source was open before (its device changed or failed).
+fn open_session(
+	target_port: u16,
+	source: VideoSource,
+	device_name: Option<&str>,
+	again: bool,
+) -> crate::error::Result<Session> {
 	let capture = match source {
 		VideoSource::Camera => open_camera(device_name)?,
 		VideoSource::Screen(target) => Capture::Screen(ScreenCapture::new(target, CAPTURE_WIDTH, CAPTURE_HEIGHT)?),
@@ -398,11 +426,12 @@ fn open_session(target_port: u16, source: VideoSource, device_name: Option<&str>
 		VideoSource::Camera => (video_shape::CAMERA_STEPS, TARGET_BITRATE),
 		VideoSource::Screen(_) => (video_shape::SCREEN_STEPS, SCREEN_BITRATE),
 	};
-	// A new source starts at its cap; feedback takes it from there.
+	let start = start_bitrate(cap, again || SENDING.load(Ordering::Relaxed) > 0);
+	// Feedback takes it from there.
 	VIDEO_CAP_BPS.store(cap, Ordering::Relaxed);
-	VIDEO_TARGET_BPS.store(cap, Ordering::Relaxed);
-	let shape = ShapePicker::new(steps, cap, Instant::now());
-	Ok(Session { capture, output: open_output(target_port, shape, cap)?, _sending: SendingGuard::new() })
+	VIDEO_TARGET_BPS.store(start, Ordering::Relaxed);
+	let shape = ShapePicker::new(steps, start, Instant::now());
+	Ok(Session { capture, output: open_output(target_port, shape, start)?, _sending: SendingGuard::new() })
 }
 
 fn open_camera(device_name: Option<&str>) -> crate::error::Result<Capture> {
@@ -410,21 +439,34 @@ fn open_camera(device_name: Option<&str>) -> crate::error::Result<Capture> {
 		crate::error::bail!("no camera available");
 	};
 
+	// The plain reader takes only a size the camera itself has. A camera
+	// without 1280x720 (many old webcams stop at 640x480) needs the reader that
+	// also scales.
+	let reader = open_camera_reader(&symbolic_link, &MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING).or_else(|e| {
+		log_line(&format!("The camera doesn't give {CAPTURE_WIDTH}x{CAPTURE_HEIGHT} itself ({e}); scaling it"));
+		open_camera_reader(&symbolic_link, &MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING)
+	})?;
+	Ok(Capture::Camera { reader, opened_symbolic_link: symbolic_link })
+}
+
+/// A reader giving the camera's picture as NV12 at the capture size, with the
+/// `processing` attribute on.
+fn open_camera_reader(symbolic_link: &str, processing: &GUID) -> crate::error::Result<IMFSourceReader> {
 	unsafe {
-		let source = activate_camera_source(&symbolic_link)?;
+		let source = activate_camera_source(symbolic_link)?;
 
 		let mut reader_attrs: Option<windows::Win32::Media::MediaFoundation::IMFAttributes> = None;
 		MFCreateAttributes(&mut reader_attrs, 1)?;
 		let reader_attrs =
 			reader_attrs.ok_or_else(|| crate::error::err!("MFCreateAttributes returned no attributes"))?;
-		reader_attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)?;
+		reader_attrs.SetUINT32(processing, 1)?;
 		let reader = MFCreateSourceReaderFromMediaSource(&source, &reader_attrs)?;
 
 		let captured = Shape { width: CAPTURE_WIDTH, height: CAPTURE_HEIGHT, fps: CAMERA_FPS };
 		let capture_type = build_video_type(&MFVideoFormat_NV12, captured, |_| Ok(()))?;
 		reader.SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32, None, &capture_type)?;
 
-		Ok(Capture::Camera { reader, opened_symbolic_link: symbolic_link })
+		Ok(reader)
 	}
 }
 
@@ -934,8 +976,15 @@ mod tests {
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 320_000);
 		set_peer_downlink(5_000_000);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), 320_000, "a fast downlink isn't a reason to jump up");
+		// A camera turned on after the peer told its downlink starts there.
+		set_peer_downlink(400_000);
+		assert_eq!(start_bitrate(TARGET_BITRATE, false), 320_000);
+		VIDEO_TARGET_BPS.store(200_000, Ordering::Relaxed);
+		assert_eq!(start_bitrate(TARGET_BITRATE, true), 200_000, "a camera opened again keeps its bitrate");
 		set_peer_downlink(20_000);
 		assert_eq!(VIDEO_TARGET_BPS.load(Ordering::Relaxed), MIN_BITRATE, "never below the floor");
+		reset_for_new_call();
+		assert_eq!(start_bitrate(TARGET_BITRATE, false), TARGET_BITRATE, "the next call knows nothing of it");
 	}
 
 	#[test]
@@ -962,7 +1011,7 @@ mod tests {
 		}
 		foundation::ensure_started();
 		let primary = ShareTarget::Monitor { left: 0, top: 0, width: 1920, height: 1080 };
-		let mut session = open_session(port, VideoSource::Screen(primary), None).unwrap();
+		let mut session = open_session(port, VideoSource::Screen(primary), None, false).unwrap();
 		let stop = Arc::new(AtomicBool::new(false));
 		let stopper = Arc::clone(&stop);
 		std::thread::spawn(move || {

@@ -56,7 +56,6 @@ const OPUS_SET_OSCE_BWE_REQUEST: c_int = 4054;
 #[cfg(test)]
 const OPUS_SET_SIGNAL_REQUEST: c_int = 4024;
 const OPUS_SET_MAX_BANDWIDTH_REQUEST: c_int = 4004;
-const OPUS_SET_DTX_REQUEST: c_int = 4016;
 const OPUS_SET_FORCE_CHANNELS_REQUEST: c_int = 4022;
 const OPUS_BANDWIDTH_SUPERWIDEBAND: i32 = 1104;
 const OPUS_BANDWIDTH_FULLBAND: i32 = 1105;
@@ -142,13 +141,6 @@ impl Encoder {
 	pub(crate) fn set_max_bandwidth_for_rate(&mut self, rate: u32) -> Result<(), Error> {
 		let bandwidth = if rate >= 48000 { OPUS_BANDWIDTH_FULLBAND } else { OPUS_BANDWIDTH_SUPERWIDEBAND };
 		self.set(OPUS_SET_MAX_BANDWIDTH_REQUEST, bandwidth)
-	}
-
-	/// Discontinuous transmission: in silence most frames come out as a packet
-	/// of at most two bytes that need not be sent, with a normal comfort-noise
-	/// packet about every 400 ms.
-	pub(crate) fn set_dtx(&mut self, on: bool) -> Result<(), Error> {
-		self.set(OPUS_SET_DTX_REQUEST, on as i32)
 	}
 
 	/// Makes a stereo encoder send mono (1) or stereo (2) packets.

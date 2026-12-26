@@ -287,6 +287,11 @@ impl ScreenCapture {
 	}
 
 	pub(crate) fn grab_nv12(&mut self, out: &mut [u8]) -> crate::error::Result<()> {
+		// Graphics Capture just stops giving pictures when its window closes,
+		// and the last one would be shared for good.
+		if self.target_gone() {
+			crate::error::bail!("{}", crate::i18n::tr("the window to share is gone"));
+		}
 		if let Some(wgc) = self.wgc.as_mut() {
 			match wgc.update() {
 				Ok(_) if wgc.width > 0 => {

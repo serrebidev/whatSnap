@@ -223,6 +223,10 @@ impl Drop for PeerVideo {
 
 pub(crate) fn start_peer_video(port: u16, ui_tx: UiCommandSender) -> PeerVideo {
 	let session = NEXT_SESSION.fetch_add(1, Ordering::SeqCst);
+	// A picture still on its way to the window when the last call ended was
+	// never taken there. Left standing, no picture of this call would be told.
+	*LATEST.lock().unwrap() = None;
+	PICTURE_POSTED.store(false, Ordering::SeqCst);
 	let stop = Arc::new(AtomicBool::new(false));
 	let tcp = Arc::new(Mutex::new(None));
 	let (thread_stop, thread_tcp, thread_tx) = (Arc::clone(&stop), Arc::clone(&tcp), ui_tx.clone());

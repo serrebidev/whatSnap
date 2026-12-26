@@ -88,9 +88,11 @@ func (vb *VideoReceiveBridge) Offer(frame meowcaller.ParticipantVideoFrame) {
 			vb.mu.Unlock()
 			return
 		}
-		vb.ssrc, vb.screen = frame.SSRC, frame.ScreenShare
+		vb.ssrc = frame.SSRC
 		vb.waitingForKeyframe = true
 	}
+	// A one-stream share keeps its camera's SSRC.
+	vb.screen = frame.ScreenShare
 	vb.lastAt = now
 	if vb.waitingForKeyframe {
 		if !rtp.AUHasIDR(frame.AccessUnit) {

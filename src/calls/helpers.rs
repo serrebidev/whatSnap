@@ -581,9 +581,8 @@ pub(crate) fn format_call_window_title(
 }
 
 /// What to announce for a `call_video_state` event. `peer` is the other
-/// person's name on a 1:1 call and None on a group call (the stanza doesn't
-/// say who sent it). `was_on` is their last known camera state, so a
-/// repeated state isn't announced twice.
+/// person's name, or None while it isn't known. `was_on` is their last known
+/// camera state, so a repeated state isn't announced twice.
 ///
 /// "upgrade_requested" means the PEER switched a voice call to video so THEY
 /// can send us their camera - unrelated to whether we're sending ours. The

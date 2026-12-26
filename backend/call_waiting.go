@@ -95,6 +95,9 @@ func (acc *Account) promoteWaitingCall() {
 
 	log.Printf("Current call ended; waiting call %s now rings (answer now: %v)\n", w.call.ID(), w.answerNow)
 	acc.attachCallHandlers(w.call)
+	if w.call.State() == meowcaller.CallPhaseEnded {
+		return
+	}
 	payload := make(map[string]interface{}, len(w.payload)+1)
 	for k, v := range w.payload {
 		payload[k] = v

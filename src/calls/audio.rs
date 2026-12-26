@@ -384,7 +384,6 @@ struct CaptureDsp {
 	high_band: Option<crate::calls::swb_uplink::HighBand>,
 	wide_frame: Vec<f32>,
 	muted_scratch: Vec<f32>,
-	dtx: bool,
 	/// Device frames in a row that were digital silence while unmuted.
 	silent_frames: u32,
 	/// A stereo mic's side, at 16 kHz in step with `resampled`, while a raw
@@ -520,22 +519,22 @@ fn current_call_bitrate(rate: u32, stereo: bool) -> i32 {
 	ceiling.map_or(bitrate, |ceiling| bitrate.min(ceiling))
 }
 
-fn new_call_opus_encoder() -> Option<crate::audio::libopus::Encoder> {
+/// Forgets what the last call said about its audio. Only for a new call: the
+/// backend tells the rate once per call, so a microphone switched
+/// during a call has to go on with them.
+fn reset_call_audio_settings() {
 	// WhatsApp's own encoder starts at 0% expected loss and follows what the
 	// peer's reports measure, see `set_call_packet_loss_percent`.
 	CALL_PACKET_LOSS_PERCENT.store(0, Ordering::Relaxed);
 	set_call_connection(0, 0, false);
 	CALL_SEND_RATE.store(NETWORK_SAMPLE_RATE, Ordering::Relaxed);
-	CALL_SEND_DTX.store(false, Ordering::Relaxed);
 	MIC_SILENT.store(false, Ordering::Relaxed);
 	MIC_HEALTH_CHANGED.store(false, Ordering::Relaxed);
-	call_opus_encoder(NETWORK_SAMPLE_RATE, false)
 }
 
-/// Whether the call's encoder runs with DTX, as the backend last said (the
-/// server's rc.dtx through meowcaller's Call.DTX). The backend leaves the
-/// silent frames out of the call.
-static CALL_SEND_DTX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn new_call_opus_encoder() -> Option<crate::audio::libopus::Encoder> {
+	call_opus_encoder(NETWORK_SAMPLE_RATE, false)
+}
 
 /// The call's audio rate as the backend last said (meowcaller's
 /// Call.AudioRate): 16000, or 24000 or 48000 once both sides advertised
@@ -570,7 +569,9 @@ fn call_opus_encoder(rate: u32, stereo: bool) -> Option<crate::audio::libopus::E
 	}
 	let _ = encoder.set_inband_fec(true);
 	let _ = encoder.set_packet_loss_perc(CALL_PACKET_LOSS_PERCENT.load(Ordering::Relaxed));
-	let _ = encoder.set_dtx(CALL_SEND_DTX.load(Ordering::Relaxed));
+	// WhatsApp's server asks for DTX, sending nothing in pauses. We go on
+	// sending: speech after a pause then finds the other side's jitter buffer
+	// still filled, where after silence its first late packet is a break.
 	Some(encoder)
 }
 
@@ -744,7 +745,6 @@ impl CaptureDsp {
 			high_band: None,
 			wide_frame: Vec::with_capacity(FRAME_SAMPLES * 3),
 			muted_scratch: Vec::new(),
-			dtx: false,
 			silent_frames: 0,
 			side_downsampler: None,
 			side_resampled: Vec::new(),
@@ -778,13 +778,6 @@ impl CaptureDsp {
 	/// Follows the call's audio rate: a new encoder for it, and the high band
 	/// on above 16 kHz.
 	fn follow_send_rate(&mut self) {
-		let dtx = CALL_SEND_DTX.load(Ordering::Relaxed);
-		if dtx != self.dtx {
-			self.dtx = dtx;
-			if let Some(encoder) = self.opus.as_mut() {
-				let _ = encoder.set_dtx(dtx);
-			}
-		}
 		let rate = CALL_SEND_RATE.load(Ordering::Relaxed);
 		if rate == self.send_rate {
 			return;
@@ -1024,7 +1017,7 @@ pub(crate) use crate::calls::peer_decode::Incoming;
 
 /// One datagram from the backend's audio bridge (backend/audio_udp.go):
 /// `[1][f32 LE samples...]`, `[2][ssrc u32][seq u16][timestamp u32][Opus packet]`,
-/// `[3][audio rate u32]`, `[4][DTX on u8]` or `[5]` with the rest as in 2: a
+/// `[3][audio rate u32]` or `[5]` with the rest as in 2: a
 /// packet of one of the people in a group call (little endian).
 fn parse_incoming(datagram: &[u8]) -> Option<Incoming> {
 	match datagram.split_first()? {
@@ -1041,7 +1034,6 @@ fn parse_incoming(datagram: &[u8]) -> Option<Incoming> {
 			packet: rest[10..].to_vec(),
 		}),
 		(3, rest) if rest.len() >= 4 => Some(Incoming::AudioRate(u32::from_le_bytes(rest[..4].try_into().ok()?))),
-		(4, [on, ..]) => Some(Incoming::AudioDTX(*on != 0)),
 		_ => None,
 	}
 }
@@ -1214,6 +1206,14 @@ impl RenderDsp {
 		}
 	}
 
+	/// The sound goes to another device, with everything it plays kept: the
+	/// decode thread announces the peer's stream only once, and without its
+	/// jitter buffer the first lost packet would silence them for good.
+	fn set_output(&mut self, sample_rate: u32, channels: u16) {
+		self.channels = channels;
+		self.step = PLAYOUT_RATE as f64 / sample_rate as f64;
+	}
+
 	fn take_arrivals(&mut self, frame_rx: &mpsc::Receiver<Incoming>) {
 		self.main.note_low_point();
 		for (_, voice) in &mut self.group {
@@ -1245,9 +1245,8 @@ impl RenderDsp {
 				}
 				Incoming::GroupGone(ssrc) => self.group.retain(|(id, _)| *id != ssrc),
 				// Decoded by the decode thread before it gets here; the rate
-				// and DTX are taken by the reader thread. Never queued.
-				Incoming::Opus { .. } | Incoming::GroupOpus { .. } | Incoming::AudioRate(_) | Incoming::AudioDTX(_) => {
-				}
+				// is taken by the reader thread. Never queued.
+				Incoming::Opus { .. } | Incoming::GroupOpus { .. } | Incoming::AudioRate(_) => {}
 			}
 		}
 	}
@@ -1442,10 +1441,9 @@ fn run_render(
 	preferred_device: &Mutex<Option<String>>,
 	force_reopen: &AtomicBool,
 ) {
+	let mut dsp = RenderDsp::new(PLAYOUT_RATE, 2, played, starved, accum_len);
 	while !stop.load(Ordering::Relaxed) {
-		if let Err(e) =
-			run_render_session(stop, &frame_rx, &played, &starved, &accum_len, preferred_device, force_reopen)
-		{
+		if let Err(e) = run_render_session(stop, &frame_rx, &mut dsp, preferred_device, force_reopen) {
 			log_line(&format!("render session ended with error, reopening: {:?}", e));
 			if stop.load(Ordering::Relaxed) {
 				break;
@@ -1460,9 +1458,7 @@ fn run_render(
 fn run_render_session(
 	stop: &AtomicBool,
 	frame_rx: &mpsc::Receiver<Incoming>,
-	played: &Arc<AtomicU64>,
-	starved: &Arc<AtomicU64>,
-	accum_len: &Arc<AtomicUsize>,
+	dsp: &mut RenderDsp,
 	preferred_device: &Mutex<Option<String>>,
 	force_reopen: &AtomicBool,
 ) -> crate::error::Result<()> {
@@ -1486,8 +1482,7 @@ fn run_render_session(
 			render_client.ReleaseBuffer(wasapi.buffer_frames, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)?;
 		}
 
-		let mut dsp =
-			RenderDsp::new(wasapi.sample_rate, wasapi.channels, played.clone(), starved.clone(), accum_len.clone());
+		dsp.set_output(wasapi.sample_rate, wasapi.channels);
 		let mut scratch: Vec<f32> = Vec::new();
 
 		wasapi.client.Start()?;
@@ -1967,6 +1962,8 @@ pub fn start_audio_streams(
 	preferred_output_device: Option<String>,
 ) -> crate::error::Result<CallAudioState> {
 	crate::platform::paths::rotate_log("call_audio.log");
+	reset_call_audio_settings();
+	crate::calls::video_send::reset_for_new_call();
 	let socket = UdpSocket::bind("127.0.0.1:0")?;
 	let target_addr = format!("127.0.0.1:{}", target_port);
 
@@ -2017,11 +2014,6 @@ pub fn start_audio_streams(
 							log_line(&format!("call audio: the call runs at {rate} Hz"));
 							CALL_SEND_RATE.store(rate, Ordering::Relaxed);
 						}
-						continue;
-					}
-					if let Incoming::AudioDTX(on) = frame {
-						log_line(&format!("call audio: DTX {}", if on { "on" } else { "off" }));
-						CALL_SEND_DTX.store(on, Ordering::Relaxed);
 						continue;
 					}
 					if packet_tx.try_send(frame).is_err() {
@@ -2345,6 +2337,37 @@ mod tests {
 		}
 		assert!(lowest <= PLAYOUT_SLACK + PLAYOUT_FRAME / 6, "still {} ms waiting", lowest / 48);
 		assert!(!dsp.main.playout.refilling, "cut so far that it ran dry");
+	}
+
+	/// The speaker or headset is changed during a call, then a packet is lost.
+	#[test]
+	fn a_changed_output_device_does_not_silence_the_peer() {
+		let mut dsp = render_dsp();
+		let (tx, rx) = mpsc::sync_channel::<Incoming>(64);
+		let mut decoder = crate::calls::peer_decode::PeerDecoder::new(PLAYOUT_RATE);
+		let mut encoder = new_call_opus_encoder().expect("libopus encoder");
+		let mut tail = Vec::new();
+		for n in 0..60usize {
+			let mut packet = vec![0u8; OPUS_MAX_PACKET];
+			let len = encoder.encode_float(&tone_frame(n * FRAME_SAMPLES), &mut packet).unwrap();
+			packet.truncate(len);
+			if n == 20 {
+				dsp.set_output(48_000, 2);
+			}
+			if n != 25 {
+				let item = Incoming::Opus { sequence: n as u16, timestamp: (n * FRAME_SAMPLES) as u32, packet };
+				decoder.handle(item, true, &mut |item| tx.send(item).unwrap());
+			}
+			let mut out = vec![0.0f32; if n < 20 { 160 } else { 960 }];
+			for _ in 0..6 {
+				dsp.process(&mut out, &rx);
+				if n >= 50 {
+					tail.extend_from_slice(&out);
+				}
+			}
+		}
+		let level = (tail.iter().map(|s| s * s).sum::<f32>() / tail.len() as f32).sqrt();
+		assert!(level > 0.1, "the peer went silent after the switch ({level})");
 	}
 
 	#[test]
