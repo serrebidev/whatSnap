@@ -6,7 +6,7 @@ use wxdragon::prelude::*;
 use crate::{UiCommand, ui::wake::UiCommandSender};
 
 const GITHUB_REPO: &str = "aryanchoudharypro/whatSnap";
-const MINISIGN_PUBLIC_KEY: &str = "RWRUQ+Jzp5ml2vlGDcLi1g+HxqNGOYXekOc/l1DQ264MgZP8C9EZZSKM";
+pub(super) const MINISIGN_PUBLIC_KEY: &str = "RWRUQ+Jzp5ml2vlGDcLi1g+HxqNGOYXekOc/l1DQ264MgZP8C9EZZSKM";
 
 fn install_kind() -> InstallKind {
 	let installed = std::env::current_exe()
@@ -16,8 +16,8 @@ fn install_kind() -> InstallKind {
 	if installed { InstallKind::Installer } else { InstallKind::Portable }
 }
 
-/// A Linux copy updates the files in its own folder. In a folder this user can't
-/// write to, the package manager that put it there updates it instead.
+/// A Linux copy that isn't from the RPM updates the files in its own folder, so it
+/// needs one this user can write to.
 #[cfg(target_os = "linux")]
 fn can_update_itself() -> bool {
 	use std::os::unix::ffi::OsStrExt;
@@ -30,6 +30,11 @@ fn can_update_itself() -> bool {
 /// Since 0.2.0 there is only the development channel: builds come out too often
 /// for a separate stable channel to be worth following, so it can't be chosen.
 pub fn run(frame: &Frame, ui_tx: &UiCommandSender, automatic: bool) {
+	#[cfg(target_os = "linux")]
+	if super::rpm_update::is_rpm_copy() {
+		super::rpm_update::run(frame, automatic);
+		return;
+	}
 	#[cfg(target_os = "linux")]
 	if !can_update_itself() {
 		if !automatic {
@@ -53,7 +58,7 @@ pub fn run(frame: &Frame, ui_tx: &UiCommandSender, automatic: bool) {
 /// notification. The update dialog itself waits until the window is opened.
 pub fn notify_if_available(ui_tx: &UiCommandSender) {
 	#[cfg(target_os = "linux")]
-	if !can_update_itself() {
+	if !super::rpm_update::is_rpm_copy() && !can_update_itself() {
 		return;
 	}
 	let tx = ui_tx.clone();
@@ -66,7 +71,7 @@ pub fn notify_if_available(ui_tx: &UiCommandSender) {
 	});
 }
 
-fn updater_config() -> UpdaterConfig {
+pub(super) fn updater_config() -> UpdaterConfig {
 	let config =
 		UpdaterConfig::new(GITHUB_REPO, "whatSnap", "whatSnap", MINISIGN_PUBLIC_KEY, env!("CARGO_PKG_VERSION"))
 			.with_commit(env!("WHATSNAP_COMMIT_HASH"))

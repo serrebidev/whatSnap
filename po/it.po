@@ -10678,3 +10678,18 @@ msgstr ""
 msgid "Video playback isn't available on Linux yet."
 msgstr ""
 
+msgid "The update could not be downloaded, so nothing was installed: {}"
+msgstr ""
+
+msgid "Could not check for updates. Check your internet connection and try again."
+msgstr ""
+
+msgid "Downloading update..."
+msgstr ""
+
+msgid "The update is installed. whatSnap will restart by itself to use it."
+msgstr ""
+
+msgid "The update was canceled or failed."
+msgstr ""
+

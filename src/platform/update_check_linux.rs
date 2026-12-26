@@ -6,12 +6,61 @@ use std::{
 
 use wxdragon::prelude::*;
 
+use ship_shape::{InstallKind, UpdaterConfig};
+
 use crate::{UiCommand, i18n, platform::paths::current_exe, ui::wake::UiCommandSender};
 
 const PACKAGE: &str = "serrebi-whatsnap";
 const DNF: &str = "/usr/bin/dnf5";
 const REQUIRE_REPO: &str = "--setopt=serrebios.skip_if_unavailable=False";
 static BUSY: AtomicBool = AtomicBool::new(false);
+
+const GITHUB_REPO: &str = "aryanchoudharypro/whatSnap";
+pub(super) const MINISIGN_PUBLIC_KEY: &str = "RWRUQ+Jzp5ml2vlGDcLi1g+HxqNGOYXekOc/l1DQ264MgZP8C9EZZSKM";
+
+fn install_kind() -> InstallKind {
+	let installed = std::env::current_exe()
+		.ok()
+		.and_then(|exe| exe.parent().map(|dir| dir.join("unins000.exe")))
+		.is_some_and(|uninstaller| uninstaller.exists());
+	if installed { InstallKind::Installer } else { InstallKind::Portable }
+}
+
+/// A Linux copy that isn't from the RPM updates the files in its own folder, so it
+/// needs one this user can write to.
+#[cfg(target_os = "linux")]
+fn can_update_itself() -> bool {
+	use std::os::unix::ffi::OsStrExt;
+	crate::platform::paths::current_exe()
+		.ok()
+		.and_then(|exe| std::ffi::CString::new(exe.parent()?.as_os_str().as_bytes()).ok())
+		.is_some_and(|dir| unsafe { libc::access(dir.as_ptr(), libc::W_OK) } == 0)
+}
+
+pub(super) fn updater_config() -> UpdaterConfig {
+	let config =
+		UpdaterConfig::new(GITHUB_REPO, "whatSnap", "whatSnap", MINISIGN_PUBLIC_KEY, env!("CARGO_PKG_VERSION"))
+			.with_commit(env!("WHATSNAP_COMMIT_HASH"))
+			.with_install_kind(install_kind());
+	// On Linux the package is whatSnap.tar.gz, built for x64 only.
+	// The arm64 packages are whatSnap-arm64.zip and whatSnap_setup-arm64.exe; x64 stays unsuffixed.
+	#[cfg(target_arch = "aarch64")]
+	let config = config.with_asset_suffix("-arm64");
+	config
+}
+
+/// A copy in /opt/whatsnap owned by upstream's own "whatsnap" package updates
+/// through upstream's signed RPM download (rpm_update). The SerrebiOS package
+/// keeps the DNF flow below.
+fn upstream_rpm_copy() -> bool {
+	let Ok(exe) = current_exe() else { return false };
+	if !exe.starts_with("/opt/whatsnap") {
+		return false;
+	}
+	let owner = Command::new("/usr/bin/rpm").args(["-qf", "--qf", "%{NAME}"]).arg(exe).output();
+	owner.is_ok_and(|o| o.status.success() && o.stdout == b"whatsnap")
+}
+
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
@@ -72,7 +121,11 @@ fn check() -> Outcome {
 	}
 }
 
-pub fn run(_: &Frame, tx: &UiCommandSender, automatic: bool) {
+pub fn run(frame: &Frame, tx: &UiCommandSender, automatic: bool) {
+	if upstream_rpm_copy() {
+		super::rpm_update::run(frame, automatic);
+		return;
+	}
 	if BUSY.swap(true, Ordering::SeqCst) {
 		return;
 	}
@@ -87,6 +140,17 @@ pub fn run(_: &Frame, tx: &UiCommandSender, automatic: bool) {
 }
 
 pub fn notify_if_available(tx: &UiCommandSender) {
+	if upstream_rpm_copy() {
+		let tx = tx.clone();
+		crate::util::spawn_named("update check", move || {
+			if let Ok(ship_shape::UpdateCheckOutcome::UpdateAvailable(result)) =
+				ship_shape::check_for_updates(&updater_config(), ship_shape::UpdateChannel::Dev)
+			{
+				let _ = tx.send(UiCommand::UpdateAvailableInTray(result.latest_version));
+			}
+		});
+		return;
+	}
 	let tx = tx.clone();
 	crate::util::spawn_named("Linux tray update check", move || {
 		if matches!(check(), Outcome::Rpm | Outcome::Portable(_)) {

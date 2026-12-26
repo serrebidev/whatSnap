@@ -105,7 +105,8 @@ fn release() -> Result<()> {
 }
 
 /// Builds whatSnap.tar.gz: whatSnap, its backend and the libraries they need, with no folder
-/// around them, because the update check extracts it over the folder whatSnap runs from.
+/// around them, because the update check extracts it over the folder whatSnap runs from. The
+/// same files go into whatSnap.rpm, which installs them in /opt/whatsnap.
 fn release_linux() -> Result<()> {
 	let root = project_root();
 	let minisign = Minisign::from_env()?;
@@ -135,7 +136,10 @@ fn release_linux() -> Result<()> {
 		"readme.html",
 	]))?;
 	println!("Created {}", archive.display());
-	sign_artifacts(minisign, &[archive])
+	let rpm = target_dir.join(format!("whatSnap{}.rpm", asset_suffix()));
+	run(Command::new("bash").arg(root.join("tools").join("linux").join("build-rpm.sh")).arg(&bundle).arg(&rpm))?;
+	println!("Created {}", rpm.display());
+	sign_artifacts(minisign, &[archive, rpm])
 }
 
 fn run(command: &mut Command) -> Result<()> {

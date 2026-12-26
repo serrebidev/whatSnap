@@ -64,6 +64,9 @@ windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Globaliz
 [target.'cfg(target_os = "linux")'.dependencies]
 # The tray icon (see platform/tray_icon_linux.rs).
 ksni = { version = "0.3.9", features = ["blocking"] }
+# Download and check the RPM an update installs (see platform/rpm_update.rs). ship-shape uses both.
+ureq = "3.6.0"
+minisign-verify = "0.3.0"
 
 [profile.release]
 # Function names and source lines go to whatSnap.pdb beside the exe (not into

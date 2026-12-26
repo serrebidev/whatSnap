@@ -56,7 +56,7 @@ The Linux port uses GTK 3. Video calls, sharing the screen or the computer's sou
 
 - `target\release\whatSnap_setup.exe`, the installer.
 - `target\release\whatSnap.zip`, the portable version.
-- On Linux, only `target/release/whatSnap.tar.gz`.
+- On Linux, only `target/release/whatSnap.tar.gz` and `target/release/whatSnap.rpm`.
 
 `cargo release` builds for the architecture of the machine it runs on. On an arm64 machine the files are named `whatSnap_setup-arm64.exe` and `whatSnap-arm64.zip`, and the update check in an arm64 build looks for those names.
 
@@ -64,7 +64,7 @@ It reads the version from `Cargo.toml`. You don't need to install Inno Setup: if
 
 ### Update Signatures
 
-whatSnap updates itself with [ship-shape](https://crates.io/crates/ship-shape). It installs an update only when the update's minisign signature verifies with the public key in `src/platform/update_check.rs`. On Linux it extracts the new `whatSnap.tar.gz` over its own folder, and in a folder it can't write to, such as one a package manager installed, it leaves updating to that package manager. When the `MINISIGN_KEY` and `MINISIGN_PASSWORD` environment variables are set, `cargo release` signs the packages, and writes a `.minisig` file beside each one. Without the key, it makes the files but doesn't sign them. To sign other files, use `cargo run -p xtask -- sign <file>`.
+whatSnap updates itself with [ship-shape](https://crates.io/crates/ship-shape). It installs an update only when the update's minisign signature verifies with the public key in `src/platform/update_check.rs`. On Linux it extracts the new `whatSnap.tar.gz` over its own folder. A copy installed from an RPM instead downloads the new `whatSnap.rpm`, and has DNF install it after the system asks for the password. In any other folder it can't write to, it doesn't update itself. When the `MINISIGN_KEY` and `MINISIGN_PASSWORD` environment variables are set, `cargo release` signs the packages, and writes a `.minisig` file beside each one. Without the key, it makes the files but doesn't sign them. To sign other files, use `cargo run -p xtask -- sign <file>`.
 
 ### Releases
 
