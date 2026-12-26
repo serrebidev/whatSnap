@@ -1806,9 +1806,7 @@ fn run_capture_session(
 fn run_render_session(
 	stop: &AtomicBool,
 	frame_rx: &mpsc::Receiver<Incoming>,
-	played: &Arc<AtomicU64>,
-	starved: &Arc<AtomicU64>,
-	accum_len: &Arc<AtomicUsize>,
+	dsp: &mut RenderDsp,
 	preferred_device: &Mutex<Option<String>>,
 	force_reopen: &AtomicBool,
 ) -> crate::error::Result<()> {
@@ -1846,7 +1844,7 @@ fn run_render_session(
 	stream.play()?;
 	log_line("render stream started (cpal)");
 
-	let mut dsp = RenderDsp::new(sample_rate, channels, played.clone(), starved.clone(), accum_len.clone());
+	let mut dsp = RenderDsp::new(sample_rate, channels, dsp.played.clone(), dsp.starved.clone(), dsp.accum_len.clone());
 	// 10 ms of device-rate audio per block, the size the WASAPI event loop
 	// typically filled per event.
 	let block_len = (sample_rate as usize / 100).max(1) * channels as usize;
