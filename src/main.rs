@@ -1550,7 +1550,7 @@ pub(crate) fn handle_ui_command(cmd: UiCommand, state: &Rc<RefCell<AppState>>, p
 		UiCommand::SilenceWaitingCall => ui_commands::calls::silence_waiting_call(state, parts, false),
 		UiCommand::SilenceWaitingCaller => ui_commands::calls::silence_waiting_call(state, parts, true),
 		UiCommand::CallHotkey(hotkey) => ui_commands::calls::call_hotkey(state, parts, hotkey),
-		UiCommand::LeaveCall => ui_commands::calls::leave_call(state, parts),
+		UiCommand::LeaveCall(source) => ui_commands::calls::leave_call(state, parts, source),
 		UiCommand::ToggleCamera => ui_commands::calls::toggle_camera(state, parts),
 		UiCommand::ToggleCallDeviceSettings => ui_commands::calls::toggle_call_device_settings(state, parts),
 		UiCommand::CameraFailed(reason) => ui_commands::calls::camera_failed(state, parts, reason),

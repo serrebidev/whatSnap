@@ -754,9 +754,9 @@ pub(crate) fn decline_waiting_call(state: &Rc<RefCell<AppState>>, parts: &Rc<Win
 	announce_call(parts, crate::i18n::tr("Waiting call declined."), Priority::High);
 }
 
-pub(crate) fn leave_call(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>) {
+pub(crate) fn leave_call(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>, source: &str) {
 	let mut s = state.borrow_mut();
-	crate::backend::events::call_log(parts, &s, "leave pressed", "");
+	crate::backend::events::call_log(parts, &s, "leave pressed", source);
 	if let Some(call_id) = &s.active_call_id {
 		let msg = serde_json::json!({
 			"action": "leave_call",

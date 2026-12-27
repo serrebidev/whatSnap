@@ -48,6 +48,11 @@ const DELAY_MIN_DEPTH: f32 = 4.0;
 const DELAY_CONFIRM_BLOCKS: u32 = 40;
 const DELAY_MOVE_DEPTH: f32 = 5.0;
 const DELAY_MOVE_BLOCKS: u32 = 120;
+/// A filter that leaves this share of the mic's power (removing under 1 dB)
+/// is doing nothing at the delay found: a better delay then replaces it on
+/// the evidence a first one needs. A wrong first delay otherwise held for
+/// minutes, the echo going through all that time.
+const DELAY_IDLE_SHARE: f32 = 0.8;
 /// The filter is placed so the echo starts this many blocks into it.
 const DELAY_HEADROOM_BLOCKS: usize = 2;
 
@@ -99,7 +104,15 @@ impl DelayFinder {
 
 	/// Takes the spectra of one block of played and recorded sound and
 	/// updates `found`, the delay in blocks.
-	fn update(&mut self, far_re: &[f32], far_im: &[f32], mic_re: &[f32], mic_im: &[f32], far_active: bool) {
+	fn update(
+		&mut self,
+		far_re: &[f32],
+		far_im: &[f32],
+		mic_re: &[f32],
+		mic_im: &[f32],
+		far_active: bool,
+		filter_idle: bool,
+	) {
 		self.head = (self.head + DELAY_HISTORY - 1) % DELAY_HISTORY;
 		self.far_bits[self.head] = Self::bits(far_re, far_im, &mut self.far_mean);
 		let mic_bits = Self::bits(mic_re, mic_im, &mut self.mic_mean);
@@ -139,8 +152,11 @@ impl DelayFinder {
 			None if self.candidate_blocks >= DELAY_CONFIRM_BLOCKS => self.found = Some(self.candidate),
 			Some(found)
 				if found.abs_diff(self.candidate) > 2
-					&& depth >= DELAY_MOVE_DEPTH
-					&& self.candidate_blocks >= DELAY_MOVE_BLOCKS =>
+					&& if filter_idle {
+						self.candidate_blocks >= DELAY_CONFIRM_BLOCKS
+					} else {
+						depth >= DELAY_MOVE_DEPTH && self.candidate_blocks >= DELAY_MOVE_BLOCKS
+					} =>
 			{
 				self.found = Some(self.candidate);
 			}
@@ -247,6 +263,12 @@ impl EchoCanceller {
 		10.0 * (self.mic_power / self.out_power).log10()
 	}
 
+	/// Starts out as if a delay of `ms` had already been found.
+	#[cfg(test)]
+	pub(crate) fn assume_delay_ms(&mut self, ms: u32) {
+		self.delay.found = Some(ms as usize * SAMPLE_RATE as usize / 1000 / BLOCK);
+	}
+
 	/// The delay between played and recorded sound, in ms, once found.
 	pub(crate) fn delay_ms(&self) -> Option<u32> {
 		self.delay.found.map(|blocks| (blocks * BLOCK * 1000 / SAMPLE_RATE as usize) as u32)
@@ -298,7 +320,8 @@ impl EchoCanceller {
 		self.b_im.fill(0.0);
 		self.fft.transform(&mut self.b_re, &mut self.b_im, false);
 		self.raw_far_prev = *far;
-		self.delay.update(&self.a_re, &self.a_im, &self.b_re, &self.b_im, far_power > FAR_ACTIVE_POWER);
+		let filter_idle = self.out_power >= DELAY_IDLE_SHARE * self.mic_power;
+		self.delay.update(&self.a_re, &self.a_im, &self.b_re, &self.b_im, far_power > FAR_ACTIVE_POWER, filter_idle);
 
 		let Some(found) = self.delay.found else { return };
 		// Leave the filter alone while the echo's start sits inside it with

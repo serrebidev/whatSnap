@@ -370,7 +370,8 @@ pub enum UiCommand {
 	SilenceWaitingCaller,
 	CallHotkey(crate::calls::hotkeys::CallHotkey),
 	MuteCall,
-	LeaveCall,
+	/// Ends the current call; says what asked, for the log.
+	LeaveCall(&'static str),
 	ToggleCamera,
 	ToggleScreenShare,
 	ToggleCallDeviceSettings,

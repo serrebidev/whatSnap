@@ -2457,7 +2457,7 @@ pub fn bind_input_handlers(
 	});
 	let tx_leave = ui_tx.clone();
 	parts.call_parts.leave_btn.on_click(move |_| {
-		let _ = tx_leave.send(UiCommand::LeaveCall);
+		let _ = tx_leave.send(UiCommand::LeaveCall("End call button"));
 	});
 	let tx_camera = ui_tx.clone();
 	parts.call_parts.camera_btn.on_click(move |_| {
@@ -2561,7 +2561,7 @@ pub fn bind_input_handlers(
 			if ringing_in {
 				let _ = tx_call_close.send(UiCommand::DismissIncomingCall);
 			} else if in_call {
-				let _ = tx_call_close.send(UiCommand::LeaveCall);
+				let _ = tx_call_close.send(UiCommand::LeaveCall("call window closed"));
 			}
 		}
 	});
@@ -2650,7 +2650,7 @@ pub fn bind_input_handlers(
 			let menu_command = if keymap.is_pressed("call_mute", key_event) {
 				Some(UiCommand::MuteCall)
 			} else if keymap.is_pressed("call_end", key_event) {
-				Some(UiCommand::LeaveCall)
+				Some(UiCommand::LeaveCall("End call shortcut in the call window"))
 			} else {
 				None
 			};
@@ -3518,7 +3518,7 @@ pub fn bind_input_handlers(
 		if id == MENU_ID_CALL_MUTE {
 			let _ = tx_call_menu.send(UiCommand::MuteCall);
 		} else if id == MENU_ID_CALL_END {
-			let _ = tx_call_menu.send(UiCommand::LeaveCall);
+			let _ = tx_call_menu.send(UiCommand::LeaveCall("End call menu item or shortcut"));
 		} else if id == MENU_ID_VOICE_CALL || id == MENU_ID_VIDEO_CALL {
 			let s = state_call_menu.borrow();
 			let Some(jid) = s.selected_chat.as_deref() else { return };

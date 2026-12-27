@@ -654,6 +654,34 @@ mod tests {
 	}
 
 	#[test]
+	fn a_wrong_delay_gives_way_when_the_filter_removes_nothing() {
+		// A faint echo 90 ms late in a noisy room: enough to find the delay
+		// from scratch, but not the clearer evidence that replacing a delay
+		// that works asks for. Starting from a wrong 776 ms, as live calls
+		// did, the right delay has to take over all the same.
+		let len = 16_000 * 20;
+		let far = chatter(1, len, 0.3);
+		let mut seed = 9;
+		let path: Vec<f32> = (0..400).map(|i| 0.05 * lcg(&mut seed) * (-(i as f32) / 80.0).exp()).collect();
+		let mut noise_seed = 77;
+		let mic: Vec<f32> = (0..len)
+			.map(|i| {
+				let echo = (0..path.len()).filter(|j| i >= 1440 + j).map(|j| path[j] * far[i - 1440 - j]).sum::<f32>();
+				echo + 0.04 * lcg(&mut noise_seed)
+			})
+			.collect();
+		let mut canceller = EchoCanceller::new();
+		canceller.assume_delay_ms(776);
+		let (mut cancelled, mut residual) = (Vec::new(), Vec::new());
+		for (m, f) in mic.chunks(160).zip(far.chunks(160)) {
+			canceller.process(m, f, &mut cancelled, &mut residual);
+		}
+		let delay = canceller.delay_ms().expect("a delay");
+		assert!((80..=112).contains(&delay), "delay stayed at {delay} ms");
+		assert!(canceller.echo_removed_db() > 2.0, "removed {:.1} dB", canceller.echo_removed_db());
+	}
+
+	#[test]
 	fn with_earphones_the_echo_stages_leave_our_voice_alone() {
 		// Earphones: the far end plays but none of it reaches the mic, which
 		// only hears us, talking over and between the far end. Nothing here
