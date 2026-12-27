@@ -1117,8 +1117,10 @@ pub(crate) fn toggle_screen_share(state: &Rc<RefCell<AppState>>, parts: &Rc<Wind
 	}
 	drop(s);
 
+	let Some(open) = CallDialogOpen::claim(parts) else { return };
 	let Some(choice) = crate::ui::dialogs::screen_picker::pick_share_target(&parts.call_parts.frame) else { return };
 	let Some(with_sound) = ask_share_sound(parts) else { return };
+	drop(open);
 	let mut s = state.borrow_mut();
 	if s.active_call_id.as_deref() != Some(call_id.as_str()) || s.call_video.local_screen_on {
 		return;
@@ -1168,6 +1170,31 @@ pub(crate) fn toggle_screen_share(state: &Rc<RefCell<AppState>>, parts: &Rc<Wind
 		announce_call(parts, &format!("{shared} {}", SYSTEM_AUDIO_ANNOUNCEMENT), Priority::High);
 	} else {
 		announce_call(parts, &shared, Priority::High);
+	}
+}
+
+/// Held while the call window has one of its own dialogs open. The window
+/// stays usable then, so its buttons could open a second one over the first.
+pub(crate) struct CallDialogOpen;
+
+thread_local! {
+	static CALL_DIALOG_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl CallDialogOpen {
+	/// None when a dialog is already open; that one is brought forward.
+	pub(crate) fn claim(parts: &WindowParts) -> Option<Self> {
+		if CALL_DIALOG_OPEN.replace(true) {
+			crate::platform::call_window::show_open_dialog(&parts.call_parts.frame);
+			return None;
+		}
+		Some(Self)
+	}
+}
+
+impl Drop for CallDialogOpen {
+	fn drop(&mut self) {
+		CALL_DIALOG_OPEN.set(false);
 	}
 }
 

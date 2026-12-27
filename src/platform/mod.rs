@@ -4,6 +4,8 @@ pub mod app_link;
 pub mod autostart;
 #[cfg(target_os = "linux")]
 pub mod binary_watch;
+#[cfg_attr(not(target_os = "windows"), path = "call_window_linux.rs")]
+pub mod call_window;
 pub mod clipboard;
 pub mod crash_log;
 pub mod credentials;

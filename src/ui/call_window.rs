@@ -131,6 +131,7 @@ pub fn empty_avatar_bitmap(side: u32) -> wxdragon::bitmap::Bitmap {
 
 pub fn build_call_window() -> CallWindowParts {
 	let frame = Frame::builder().with_title(crate::i18n::tr("Call")).with_size(Size::new(600, 580)).build();
+	crate::platform::call_window::keep_usable(&frame);
 	let panel = Panel::builder(&frame).build();
 	if theme::use_custom_colours() {
 		panel.set_background_color(CALL_BG);

@@ -135,6 +135,21 @@ pub(crate) fn prepare_contact_picker(state: &Rc<RefCell<AppState>>, parts: &Rc<W
 		);
 		return;
 	}
+	if mode == ContactPickerMode::AddCallParticipant && crate::ui_commands::app_lock::is_locked() {
+		crate::calls::helpers::announce_call(
+			parts,
+			crate::i18n::tr("App lock is on. Enter your password to use whatSnap."),
+			live_region::Priority::High,
+		);
+		return;
+	}
+	// The call window works while dialogs are open, so its Add participant can
+	// come while this picker is up for something else. It then changes purpose,
+	// unless a dialog of its own is open over it.
+	let already_open = parts.new_conv_dialog.dialog.is_shown();
+	if already_open && !parts.new_conv_dialog.dialog.is_enabled() {
+		return;
+	}
 	state.borrow_mut().contact_picker_mode = mode;
 	parts.new_conv_dialog.search_field.set_value("");
 	let (title, heading) = match mode {
@@ -159,8 +174,16 @@ pub(crate) fn prepare_contact_picker(state: &Rc<RefCell<AppState>>, parts: &Rc<W
 	apply_contact_picker_filter("", state, parts);
 	let payload = serde_json::json!({ "action": "get_contacts" });
 	let _ = state.borrow().ws_tx.send(payload.to_string());
+	if already_open {
+		crate::platform::focus::bring_to_front(crate::platform::native::HWND(
+			parts.new_conv_dialog.dialog.get_handle().cast(),
+		));
+		parts.new_conv_dialog.search_field.set_focus();
+		return;
+	}
 	parts.new_conv_dialog.search_field.set_focus();
 	let result = crate::ui::show_modal_again(&parts.new_conv_dialog.dialog);
+	let mode = state.borrow().contact_picker_mode;
 	if mode == ContactPickerMode::AddCallParticipant {
 		return_to_call_window(parts, result == wxdragon::id::ID_OK);
 	} else if mode == ContactPickerMode::BlockContact

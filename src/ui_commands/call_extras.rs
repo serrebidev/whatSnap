@@ -371,6 +371,7 @@ pub(crate) fn toggle_hand(state: &Rc<RefCell<AppState>>, _parts: &Rc<WindowParts
 
 pub(crate) fn react(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>) {
 	let Some(call_id) = state.borrow().active_call_id.clone() else { return };
+	let Some(open) = crate::ui_commands::calls::CallDialogOpen::claim(parts) else { return };
 	let choice = SingleChoiceDialog::builder(
 		&parts.call_parts.frame,
 		crate::i18n::tr("React with:"),
@@ -381,6 +382,7 @@ pub(crate) fn react(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>) {
 	if choice.show_modal() != wxdragon::id::ID_OK {
 		return;
 	}
+	drop(open);
 	let Some(emoji) = usize::try_from(choice.get_selection()).ok().and_then(|i| CALL_REACTIONS.get(i)) else { return };
 	send(&state.borrow(), "call_reaction", serde_json::json!({ "call_id": call_id, "emoji": emoji }));
 	let msg = crate::i18n::tr_fmt("You reacted {}.", &[&emoji]);
