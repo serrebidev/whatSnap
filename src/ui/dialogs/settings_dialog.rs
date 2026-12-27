@@ -1640,6 +1640,10 @@ impl SettingsDialogParts {
 	}
 
 	pub fn show_privacy(&self, settings: Option<&std::collections::HashMap<String, String>>) {
+		self.show_saved(|| self.fill_privacy(settings));
+	}
+
+	fn fill_privacy(&self, settings: Option<&std::collections::HashMap<String, String>>) {
 		for control in self.privacy_controls() {
 			if let Some(settings) = settings {
 				let value = settings.get(control.name).map(String::as_str).unwrap_or("");
@@ -1779,6 +1783,10 @@ impl SettingsDialogParts {
 	}
 
 	pub fn show_app_prefs(&self, prefs: Option<&serde_json::Value>) {
+		self.show_saved(|| self.fill_app_prefs(prefs));
+	}
+
+	fn fill_app_prefs(&self, prefs: Option<&serde_json::Value>) {
 		let pref = |name: &str| prefs.and_then(|p| p.get(name)).and_then(|v| v.as_bool()).unwrap_or(false);
 		for (name, check) in self.app_pref_checks() {
 			if prefs.is_some() {
@@ -1862,6 +1870,11 @@ impl SettingsDialogParts {
 	}
 
 	pub fn read_all_settings(&self, settings: &mut crate::settings::Settings) {
+		self.read_devices(settings);
+		self.read_own_settings(settings);
+	}
+
+	fn read_own_settings(&self, settings: &mut crate::settings::Settings) {
 		settings.sounds_enabled = self.sounds_check.is_checked();
 		settings.notifications_enabled = self.notifications_check.is_checked();
 		settings.follow_windows_do_not_disturb = self.follow_dnd_check.is_checked();
@@ -1875,6 +1888,10 @@ impl SettingsDialogParts {
 		settings.voice_message_noise_suppression = self.voice_message_noise_suppression_check.is_checked();
 		settings.voice_message_stereo = self.voice_message_stereo_check.is_checked();
 		settings.dual_stream_screen_share = self.dual_stream_screen_share_check.is_checked();
+		self.read_chat_settings(settings);
+	}
+
+	fn read_devices(&self, settings: &mut crate::settings::Settings) {
 		use crate::audio::devices::{input_device_names, output_device_names};
 		let outputs = output_device_names();
 		settings.input_device_name =
@@ -1887,58 +1904,77 @@ impl SettingsDialogParts {
 		settings.output_device_name = device_choice(&self.output_device_combo, &outputs, &settings.output_device_name);
 		settings.call_output_device_name =
 			device_choice(&self.call_output_device_combo, &outputs, &settings.call_output_device_name);
-		self.read_chat_settings(settings);
 	}
 
-	/// Edits to what belongs to the WhatsApp account (name, About, timer,
-	/// privacy, media preferences) that Save hasn't sent yet.
-	pub fn has_unsaved_account_changes(&self, s: &crate::AppState) -> bool {
-		if self.name_field.get_value().trim() != s.own_push_name {
-			return true;
+	/// What the controls for this computer's settings show now, by name.
+	fn shown_settings(&self) -> ShownValues {
+		let mut settings = crate::settings::Settings::default();
+		self.read_own_settings(&mut settings);
+		settings.input_device_name = device_combo_value(&self.input_device_combo);
+		settings.camera_device_name = device_combo_value(&self.camera_device_combo);
+		settings.output_device_name = device_combo_value(&self.output_device_combo);
+		settings.call_output_device_name = device_combo_value(&self.call_output_device_combo);
+		match serde_json::to_value(&settings) {
+			Ok(serde_json::Value::Object(values)) => values,
+			_ => ShownValues::new(),
 		}
-		if s.own_about_loaded {
-			let duration = combo_value(&self.about_duration_combo, ABOUT_DURATION_CHOICES);
-			if self.about_field.get_value().trim() != s.own_about
-				|| duration != shown_value(ABOUT_DURATION_CHOICES, &s.own_about_duration.to_string())
-			{
-				return true;
-			}
-		}
-		if let Some(current) = s.default_timer
-			&& combo_value(&self.default_timer_combo, DEFAULT_TIMER_CHOICES)
-				!= shown_value(DEFAULT_TIMER_CHOICES, &current.to_string())
-		{
-			return true;
-		}
-		if s.privacy_settings_loaded {
-			if self.read_receipts_change(&s.privacy_settings).is_some() || !s.privacy_list_edits.is_empty() {
-				return true;
-			}
-			let changed = self.privacy_controls().into_iter().any(|control| {
-				let server = s.privacy_settings.get(control.name).cloned().unwrap_or_default();
-				combo_value(&control.combo, control.choices) != shown_value(control.choices, &server)
-			});
-			if changed {
-				return true;
-			}
-		}
-		s.app_prefs.as_ref().is_some_and(|loaded| !self.app_prefs_changes(loaded).is_empty())
 	}
 
-	pub fn has_unsaved_local_changes(&self, saved: &crate::settings::Settings) -> bool {
-		let mut probe = saved.clone();
-		self.read_all_settings(&mut probe);
-		// A speed or seek value the list doesn't have shows as the nearest one it has.
-		if (probe.audio_speed() - saved.audio_speed()).abs() < 0.01 {
-			probe.audio_speed = saved.audio_speed;
+	/// What every control that Save looks at shows now, by name.
+	fn shown_values(&self) -> ShownValues {
+		let mut values = self.shown_settings();
+		let mut add = |name: &str, value: serde_json::Value| values.insert(format!("dialog.{name}"), value);
+		add("autostart", self.autostart_check.is_checked().into());
+		add("transcription_key", self.transcription_key_field.get_value().trim().into());
+		add("name", self.name_field.get_value().trim().into());
+		add("about", self.about_field.get_value().trim().into());
+		add("about_duration", combo_value(&self.about_duration_combo, ABOUT_DURATION_CHOICES).into());
+		add("default_timer", combo_value(&self.default_timer_combo, DEFAULT_TIMER_CHOICES).into());
+		add("read_receipts", self.read_receipts_check.is_checked().into());
+		for control in self.privacy_controls() {
+			add(control.name, combo_value(&control.combo, control.choices).into());
 		}
-		if !VOICE_SEEK_SECONDS.contains(&saved.voice_seek_seconds) && probe.voice_seek_seconds == VOICE_SEEK_SECONDS[1]
-		{
-			probe.voice_seek_seconds = saved.voice_seek_seconds;
+		for (name, check) in self.app_pref_checks() {
+			add(name, check.is_checked().into());
 		}
-		let mut saved_cmp = saved.clone();
-		saved_cmp.reaction_presets = saved.reaction_presets_10();
-		serde_json::to_value(&probe).ok() != serde_json::to_value(&saved_cmp).ok()
+		add("upload_quality", combo_value(&self.upload_quality_combo, UPLOAD_QUALITY_CHOICES).into());
+		add("download_quality", combo_value(&self.download_quality_combo, DOWNLOAD_QUALITY_CHOICES).into());
+		values
+	}
+
+	/// Settings was just filled in: from here on, a control that shows
+	/// something else was changed by the user.
+	pub fn remember_shown(&self) {
+		let shown = self.shown_values();
+		SAVED_SHOWN.with(|saved| *saved.borrow_mut() = shown);
+	}
+
+	/// The same, for this computer's settings only.
+	pub fn remember_shown_settings(&self) {
+		let shown = self.shown_settings();
+		SAVED_SHOWN.with(|saved| saved.borrow_mut().extend(shown));
+	}
+
+	/// Runs `show`, which puts saved values in the controls while Settings is
+	/// open, without them counting as the user's changes.
+	pub fn show_saved(&self, show: impl FnOnce()) {
+		if !self.dialog.is_shown() {
+			show();
+			return;
+		}
+		let before = self.shown_values();
+		show();
+		let after = self.shown_values();
+		SAVED_SHOWN.with(|saved| take_shown(&mut saved.borrow_mut(), &before, after));
+	}
+
+	/// Whether the user changed a control and hasn't saved it. This compares
+	/// with what the controls showed rather than with the saved values: some
+	/// of those, like an About that ends in a space, read back differently
+	/// from an untouched control.
+	pub fn changed_by_user(&self) -> bool {
+		let shown = self.shown_values();
+		SAVED_SHOWN.with(|saved| *saved.borrow() != shown)
 	}
 
 	pub fn show_chat_settings(&self, settings: &crate::settings::Settings) {
@@ -2442,7 +2478,7 @@ impl SettingsDialogParts {
 
 	pub fn show_name(&self, name: Option<&str>, editable: bool) {
 		if let Some(name) = name {
-			self.name_field.set_value(name);
+			self.show_saved(|| self.name_field.set_value(name));
 		}
 		self.name_field.enable(editable);
 		self.show_own_photo(&crate::ui::owner_draw::own_jid(), editable);
@@ -2450,15 +2486,27 @@ impl SettingsDialogParts {
 
 	pub fn show_about(&self, about: Option<(&str, i64)>) {
 		if let Some((text, duration)) = about {
-			self.about_field.set_value(text);
-			set_combo_from_value(&self.about_duration_combo, ABOUT_DURATION_CHOICES, &duration.to_string());
+			self.show_saved(|| {
+				self.about_field.set_value(text);
+				set_combo_from_value(&self.about_duration_combo, ABOUT_DURATION_CHOICES, &duration.to_string());
+			});
 		}
 		self.about_field.enable(about.is_some());
 		self.about_duration_combo.enable(about.is_some());
 	}
 }
 
+type ShownValues = serde_json::Map<String, serde_json::Value>;
+
+/// Takes the values that changed between `before` and `after` as saved ones.
+fn take_shown(saved: &mut ShownValues, before: &ShownValues, after: ShownValues) {
+	saved.extend(after.into_iter().filter(|(name, value)| before.get(name) != Some(value)));
+}
+
 thread_local! {
+	/// What the controls showed before the user changed any of them.
+	static SAVED_SHOWN: RefCell<ShownValues> = RefCell::new(ShownValues::new());
+
 	/// The accounts in the list on the Account page, row by row, and which is
 	/// on screen; set whenever the list is filled.
 	static SHOWN_ACCOUNTS: RefCell<(Vec<String>, String)> = const { RefCell::new((Vec::new(), String::new())) };
@@ -2554,7 +2602,18 @@ pub fn combo_value(combo: &ComboBox, choices: &[(&str, &str)]) -> String {
 
 #[cfg(test)]
 mod tests {
-	use super::{VOICE_SPEED_CHOICES, format_storage_size, valid_language_code};
+	use super::{VOICE_SPEED_CHOICES, format_storage_size, take_shown, valid_language_code};
+
+	#[test]
+	fn values_shown_later_are_not_the_users_changes() {
+		let map = |name: &str, on: bool| {
+			serde_json::json!({ "name": name, "sounds": on }).as_object().cloned().unwrap_or_default()
+		};
+		// The name arrives after the user turned sounds off.
+		let mut saved = map("", true);
+		take_shown(&mut saved, &map("", false), map("Asha", false));
+		assert_eq!(saved, map("Asha", true));
+	}
 
 	#[test]
 	fn language_codes_are_two_or_three_letters_or_empty() {

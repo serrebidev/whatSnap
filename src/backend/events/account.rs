@@ -92,11 +92,13 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 							)
 						});
 					if !user_edited {
-						crate::ui::dialogs::settings_dialog::set_combo_from_value(
-							combo,
-							crate::ui::dialogs::settings_dialog::DEFAULT_TIMER_CHOICES,
-							&seconds.to_string(),
-						);
+						parts.settings_dialog.show_saved(|| {
+							crate::ui::dialogs::settings_dialog::set_combo_from_value(
+								combo,
+								crate::ui::dialogs::settings_dialog::DEFAULT_TIMER_CHOICES,
+								&seconds.to_string(),
+							);
+						});
 					}
 					combo.enable(true);
 				} else if let Some(err) = data.get("error").and_then(|e| e.as_str()) {

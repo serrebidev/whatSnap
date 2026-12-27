@@ -1426,12 +1426,12 @@ struct RecentGroup<'a> {
 	name: String,
 	missed: bool,
 	ongoing: bool,
-	day: Option<whatsnap::Date>,
 	ids: Vec<String>,
 }
 
-/// The rows of Recent calls, newest first. With `grouped`, calls of the same
-/// kind with the same person right after one another on a day share a row.
+/// The rows of Recent calls, newest first. With `grouped`, calls right after
+/// one another share a row when they are all missed calls from, answered calls
+/// from, or calls to the same person.
 fn group_recent_calls<'a>(
 	call_logs: &'a [crate::CallLogEntry],
 	contacts: &std::collections::HashMap<String, String>,
@@ -1461,7 +1461,6 @@ fn group_recent_calls<'a>(
 			}
 		};
 		let is_ongoing = joinable_calls.iter().any(|c| c.call_id == entry.id);
-		let day = whatsnap::LocalTime::from_unix(entry.timestamp).map(whatsnap::date_key);
 		let phone = entry.jid.strip_suffix("@s.whatsapp.net");
 		let translated = crate::calls::call_rows::translate_call_text(&entry.text);
 		let matches_query = query.as_ref().is_none_or(|q| {
@@ -1476,22 +1475,12 @@ fn group_recent_calls<'a>(
 			&& !prev.ongoing
 			&& prev.first.jid == entry.jid
 			&& prev.first.from_me == entry.from_me
-			&& prev.first.is_video == entry.is_video
 			&& prev.first.is_group == entry.is_group
 			&& prev.missed == missed
-			&& prev.day.is_some()
-			&& prev.day == day
 		{
 			prev.ids.push(entry.id.clone());
 		} else {
-			groups.push(RecentGroup {
-				first: entry,
-				name,
-				missed,
-				ongoing: is_ongoing,
-				day,
-				ids: vec![entry.id.clone()],
-			});
+			groups.push(RecentGroup { first: entry, name, missed, ongoing: is_ongoing, ids: vec![entry.id.clone()] });
 		}
 	}
 	groups
@@ -1632,6 +1621,17 @@ mod tests {
 		assert_eq!(ids(CallFilter::Missed, true), [vec!["5"], vec!["4", "3", "2", "1"]]);
 		// Ungrouped, every call has a row.
 		assert_eq!(ids(CallFilter::All, false).len(), 6);
+
+		// Calls you made are joined too, also voice with video and across days.
+		let mut logs = vec![
+			mk("3", "aryan@s.whatsapp.net", "Aryan", true, "Outgoing video call", 900_000),
+			mk("2", "aryan@s.whatsapp.net", "Aryan", true, "Outgoing voice call, 5 minutes", 500_000),
+			mk("1", "aryan@s.whatsapp.net", "Aryan", true, "Voice call, no answer", 100_000),
+		];
+		logs[0].is_video = true;
+		let rows = group_recent_calls(&logs, &contacts, &[], "", CallFilter::All, true);
+		assert_eq!(rows.len(), 1);
+		assert_eq!(rows[0].ids, ["3", "2", "1"]);
 	}
 
 	#[test]

@@ -492,7 +492,8 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 					crate::platform::autostart::set_enabled(on);
 				}
 				if parts.settings_dialog.dialog.is_shown() {
-					parts.settings_dialog.autostart_check.set_value(crate::platform::autostart::is_enabled());
+					let dialog = parts.settings_dialog;
+					dialog.show_saved(|| dialog.autostart_check.set_value(crate::platform::autostart::is_enabled()));
 				}
 				return true;
 			}
@@ -569,9 +570,12 @@ fn take_synced_values(
 	let settings = s.settings.clone();
 	drop(s);
 	if parts.settings_dialog.dialog.is_shown() {
-		for name in &changed {
-			parts.settings_dialog.apply_synced_setting(name, &old_settings, &settings);
-		}
+		let dialog = parts.settings_dialog;
+		dialog.show_saved(|| {
+			for name in &changed {
+				dialog.apply_synced_setting(name, &old_settings, &settings);
+			}
+		});
 	}
 	if theme != old_theme {
 		let settings_dlg = parts.settings_dialog;

@@ -3170,6 +3170,7 @@ pub fn bind_input_handlers(
 			settings_parts_open.app_lock_check.set_focus();
 		}
 		autostart_check.set_value(crate::platform::autostart::is_enabled());
+		settings_parts_open.remember_shown();
 		crate::ui::show_modal_again(&settings_dialog);
 		crate::audio::preview_message_tone(whatsnap::TONE_NONE, "", None);
 		// Save has persisted call_raw_audio and theme by now; anything
@@ -3947,6 +3948,7 @@ pub fn bind_input_handlers(
 		let mut s = state_restore.borrow_mut();
 		s.settings = restored.clone();
 		settings_parts_restore.populate_from_settings(&s.settings);
+		settings_parts_restore.remember_shown_settings();
 		let restored_speed = s.settings.audio_speed();
 		if (restored_speed - s.audio_speed).abs() >= 0.01 {
 			crate::ui_commands::voice::apply_audio_speed(&mut s, &conv_parts_restore, restored_speed);
@@ -4091,10 +4093,8 @@ pub fn bind_input_handlers(
 		      state: &Rc<std::cell::RefCell<crate::AppState>>|
 		      -> bool {
 			let dirty = pending_shortcuts_leave.borrow().is_some()
-				|| settings_parts.autostart_check.is_checked() != crate::platform::autostart::is_enabled()
-				|| settings_parts.has_unsaved_local_changes(&state.borrow().settings)
-				|| settings_parts.transcription_key_changed()
-				|| settings_parts.has_unsaved_account_changes(&state.borrow());
+				|| !state.borrow().privacy_list_edits.is_empty()
+				|| settings_parts.changed_by_user();
 			if !dirty {
 				return true;
 			}
@@ -4340,7 +4340,7 @@ pub fn bind_input_handlers(
 				return;
 			}
 			let trimmed_name = settings_parts_ok.name_field.get_value().trim().to_string();
-			if s.conn_online && trimmed_name != s.own_push_name {
+			if s.conn_online && trimmed_name != s.own_push_name.trim() {
 				let name_err = if trimmed_name.is_empty() {
 					Some(crate::i18n::tr("Display name can't be empty."))
 				} else if trimmed_name.chars().count() > 25 {
@@ -4511,7 +4511,7 @@ pub fn bind_input_handlers(
 			}
 
 			let new_name = settings_parts_ok.name_field.get_value().trim().to_string();
-			if new_name != s.own_push_name {
+			if new_name != s.own_push_name.trim() {
 				s.own_push_name = new_name.clone();
 				let _ = s
 					.ws_tx
@@ -4525,7 +4525,7 @@ pub fn bind_input_handlers(
 				} else {
 					picked.parse().unwrap_or(-1)
 				};
-				if new_about != s.own_about || duration != s.own_about_duration {
+				if new_about != s.own_about.trim() || duration != s.own_about_duration {
 					s.own_about = new_about.clone();
 					s.own_about_duration = duration;
 					let payload =
