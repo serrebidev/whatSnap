@@ -94,7 +94,8 @@ jobs:
   build-linux:
     if: github.repository_owner == 'aryanchoudharypro'
     runs-on: ubuntu-24.04
-    container: debian:13
+    # The oldest distribution the packages run on, because they need its glibc or a newer one.
+    container: ubuntu:22.04
     steps:
     - name: Install build dependencies
       run: |
@@ -103,7 +104,7 @@ jobs:
           build-essential cmake ninja-build pkg-config perl curl \
           ca-certificates git file gettext \
           libgtk-3-dev libglib2.0-dev libssl-dev libclang-dev clang libasound2-dev \
-          ffmpeg libx11-dev libxext-dev patchelf rpm xvfb xauth dbus procps
+          ffmpeg libx11-dev libxext-dev patchelf squashfs-tools xvfb xauth dbus procps
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
@@ -123,6 +124,9 @@ jobs:
         cache-dependency-path: backend/go.sum
     - name: Cache Rust build artifacts
       uses: Swatinem/rust-cache@v2
+      with:
+        # C libraries built on another distribution can need a newer glibc than this one's.
+        key: ubuntu-22.04
     - name: Run tests
       run: cargo test --workspace
     - name: Run backend tests
@@ -130,7 +134,7 @@ jobs:
       run: |
         go vet ./...
         go test ./...
-    # Produces target/release/whatSnap.tar.gz and whatSnap.rpm with .minisig signatures that
+    # Produces target/release/whatSnap.tar.gz and whatSnap.AppImage with .minisig signatures that
     # the in-app update check verifies.
     - name: Build and sign
       env:
@@ -139,7 +143,7 @@ jobs:
       run: cargo release
     - name: Check the build knows its commit
       run: grep -qa "$(git rev-parse HEAD)" target/release/bundle/whatSnap.bin
-    - name: Smoke test on Debian 13
+    - name: Smoke test on Ubuntu 22.04
       run: bash tools/linux/smoke-test.sh target/release/whatSnap.tar.gz
     - name: Upload package
       uses: actions/upload-artifact@v7
@@ -147,30 +151,61 @@ jobs:
         name: whatSnap-linux-x64
         path: |
           target/release/whatSnap*.tar.gz*
-          target/release/whatSnap*.rpm*
+          target/release/whatSnap*.AppImage*
         if-no-files-found: error
         retention-days: 1
 
-  smoke-fedora:
+  smoke-linux:
     needs: [build-linux]
     runs-on: ubuntu-24.04
-    container: fedora:45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - image: fedora:45
+          install: dnf install -y alsa-lib libstdc++ xorg-x11-server-Xvfb xauth dbus-daemon procps-ng git tar gzip
+        - image: debian:13
+          install: apt-get update && apt-get install -y --no-install-recommends libasound2t64 libstdc++6 xvfb xauth dbus procps git ca-certificates
+        - image: opensuse/tumbleweed
+          install: zypper -n install libasound2 libstdc++6 xorg-x11-server-Xvfb xvfb-run xauth dbus-1 dbus-1-daemon procps git tar gzip
+        - image: archlinux:latest
+          install: pacman -Syu --noconfirm alsa-lib gcc-libs xorg-server-xvfb xorg-xauth dbus procps-ng git
+    container: ${{ matrix.image }}
     steps:
     - name: Install what the smoke test needs
-      run: dnf install -y alsa-lib xorg-x11-server-Xvfb xauth dbus-daemon procps-ng git tar gzip rpm-build
+      run: ${{ matrix.install }}
     - name: Checkout repository
       uses: actions/checkout@v7
     - name: Download package
       uses: actions/download-artifact@v8
       with:
         name: whatSnap-linux-x64
-    - name: Smoke test on Fedora 45
+    - name: Smoke test the archive
       run: bash tools/linux/smoke-test.sh whatSnap.tar.gz
-    - name: Install and upgrade the RPM
-      run: bash tools/linux/rpm-test.sh whatSnap.rpm
+    # A container has no FUSE to mount the AppImage with, so it extracts itself.
+    - name: Smoke test the AppImage
+      env:
+        APPIMAGE_EXTRACT_AND_RUN: 1
+      run: bash tools/linux/smoke-test.sh whatSnap.AppImage
+
+  # Outside a container, where the AppImage mounts itself as it does on a desktop.
+  smoke-appimage:
+    needs: [build-linux]
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Install what the smoke test needs
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2t64 xvfb xauth dbus fuse3
+    - name: Checkout repository
+      uses: actions/checkout@v7
+    - name: Download package
+      uses: actions/download-artifact@v8
+      with:
+        name: whatSnap-linux-x64
+    - name: Smoke test the mounted AppImage
+      run: bash tools/linux/smoke-test.sh whatSnap.AppImage
 
   release:
-    needs: [build-windows, build-linux, smoke-fedora]
+    needs: [build-windows, build-linux, smoke-linux, smoke-appimage]
     runs-on: ubuntu-latest
     # The daily WhatsApp version job uses workflow_dispatch because its token's push
     # doesn't trigger workflows. Those builds must publish updates too.

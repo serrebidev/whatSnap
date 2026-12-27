@@ -54,8 +54,10 @@ The release has these files:
 - `whatSnap_setup.exe` installs whatSnap. The installer can add a desktop icon, and it can add whatSnap to the Windows Share menu.
 - `whatSnap.zip` is the portable version. Extract it to a folder, then run `whatSnap.exe`. Keep the `backend` folder next to `whatSnap.exe`.
 - `whatSnap_setup-arm64.exe` and `whatSnap-arm64.zip` are the same for Windows on ARM computers.
-- `whatSnap.tar.gz` is the preview for Linux on x64 computers. Extract it to a folder of its own in your home folder, then run `whatSnap` there.
-- `whatSnap.rpm` is the same for Fedora. Install it with `sudo dnf install ./whatSnap.rpm`. It replaces serrebidev's `serrebi-whatsnap` package if you have it, and keeps your account and settings.
+- `whatSnap.AppImage` is the preview for Linux on x64 computers. It runs on most distributions from 2022 or later. Save it in your home folder, allow it to run (in the file's properties, or with `chmod +x whatSnap.AppImage`), then open it.
+- `whatSnap.tar.gz` is the same as a folder. Extract it to a folder of its own in your home folder, then run `whatSnap` there.
+
+There was also a `whatSnap.rpm` for a short time. It gets no more updates: remove it with `sudo dnf remove whatsnap`, then use the AppImage. Your account and settings stay.
 
 Video calls, sharing the screen or the computer's sound, video playback, spell checking, and replying from a notification aren't available on Linux yet.
 
@@ -64,7 +66,7 @@ whatSnap checks for a new version when it starts. When there is one, it shows wh
 
 To check yourself, use `Help -> Check for Updates...`. To turn off the check at startup, use the General tab of the settings. Since version 0.2.0, whatSnap always updates to the newest Development Build; there is no stable channel to choose.
 
-whatSnap installs an update only when its signature is correct. A portable copy, or a copy on Linux, updates the files in its own folder. On Fedora, a copy installed from the RPM asks for your password and installs the new RPM. On Linux, any other copy in a folder you can't write to is updated from where you installed it. An installed copy runs the new installer.
+whatSnap installs an update only when its signature is correct. A portable copy updates the files in its own folder, and an AppImage replaces itself. On Linux, a copy in a folder you can't write to is updated from where you installed it. An installed copy runs the new installer.
 
 ## Server flags
 WhatsApp turns new features on account by account, using feature flags its server sends to each linked device. To see them, use `Help -> Export Server Flags...` and choose where to save the text file. The file lists the flags that differ from WhatsApp Web's defaults first, so features your account got early stand out. Then come flags WhatsApp Web doesn't know yet, then the ones that match the defaults.

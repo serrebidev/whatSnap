@@ -22,9 +22,11 @@ cp "$BACKEND" "$OUT/backend/backend"
 # device routes through on another distro and every capture/playback
 # open fails with ENXIO. libasound's ABI is stable and every desktop
 # install ships it, so use the system copy, whose plugins always match.
+# libstdc++ stays out because system libraries loaded later can need a newer
+# one than the build machine's.
 ldd "$BIN" | awk '/=> \//{print $3} /^\//{print $1}' | while read -r lib; do
 	case "$(basename "$lib")" in
-		libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | ld-linux*.so.* | libgcc_s.so.* | libasound.so.*) ;;
+		libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | ld-linux*.so.* | libgcc_s.so.* | libstdc++.so.* | libasound.so.*) ;;
 		*) cp -L "$lib" "$OUT/lib/" ;;
 	esac
 done
@@ -38,6 +40,8 @@ patchelf --force-rpath --set-rpath '$ORIGIN/lib' "$OUT/whatSnap.bin"
 cat > "$OUT/whatSnap" <<'EOF'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
+# An AppImage sets these for its own start; the programs whatSnap opens shouldn't see them.
+unset ARGV0 OWD
 exec "$here/whatSnap.bin" "$@"
 EOF
 chmod +x "$OUT/whatSnap" "$OUT/whatSnap.bin" "$OUT/backend/backend"

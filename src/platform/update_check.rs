@@ -6,8 +6,14 @@ use wxdragon::prelude::*;
 use crate::{UiCommand, ui::wake::UiCommandSender};
 
 const GITHUB_REPO: &str = "aryanchoudharypro/whatSnap";
-pub(super) const MINISIGN_PUBLIC_KEY: &str = "RWRUQ+Jzp5ml2vlGDcLi1g+HxqNGOYXekOc/l1DQ264MgZP8C9EZZSKM";
+const MINISIGN_PUBLIC_KEY: &str = "RWRUQ+Jzp5ml2vlGDcLi1g+HxqNGOYXekOc/l1DQ264MgZP8C9EZZSKM";
 
+#[cfg(target_os = "linux")]
+fn install_kind() -> InstallKind {
+	if crate::platform::paths::appimage().is_some() { InstallKind::Installer } else { InstallKind::Portable }
+}
+
+#[cfg(not(target_os = "linux"))]
 fn install_kind() -> InstallKind {
 	let installed = std::env::current_exe()
 		.ok()
@@ -16,12 +22,12 @@ fn install_kind() -> InstallKind {
 	if installed { InstallKind::Installer } else { InstallKind::Portable }
 }
 
-/// A Linux copy that isn't from the RPM updates the files in its own folder, so it
-/// needs one this user can write to.
+/// A Linux copy replaces its AppImage, or the files in its own folder. In a folder this
+/// user can't write to, whatever put it there updates it instead.
 #[cfg(target_os = "linux")]
 fn can_update_itself() -> bool {
 	use std::os::unix::ffi::OsStrExt;
-	crate::platform::paths::current_exe()
+	crate::platform::paths::launch_path()
 		.ok()
 		.and_then(|exe| std::ffi::CString::new(exe.parent()?.as_os_str().as_bytes()).ok())
 		.is_some_and(|dir| unsafe { libc::access(dir.as_ptr(), libc::W_OK) } == 0)
@@ -30,11 +36,6 @@ fn can_update_itself() -> bool {
 /// Since 0.2.0 there is only the development channel: builds come out too often
 /// for a separate stable channel to be worth following, so it can't be chosen.
 pub fn run(frame: &Frame, ui_tx: &UiCommandSender, automatic: bool) {
-	#[cfg(target_os = "linux")]
-	if super::rpm_update::is_rpm_copy() {
-		super::rpm_update::run(frame, automatic);
-		return;
-	}
 	#[cfg(target_os = "linux")]
 	if !can_update_itself() {
 		if !automatic {
@@ -58,7 +59,7 @@ pub fn run(frame: &Frame, ui_tx: &UiCommandSender, automatic: bool) {
 /// notification. The update dialog itself waits until the window is opened.
 pub fn notify_if_available(ui_tx: &UiCommandSender) {
 	#[cfg(target_os = "linux")]
-	if !super::rpm_update::is_rpm_copy() && !can_update_itself() {
+	if !can_update_itself() {
 		return;
 	}
 	let tx = ui_tx.clone();
@@ -71,12 +72,12 @@ pub fn notify_if_available(ui_tx: &UiCommandSender) {
 	});
 }
 
-pub(super) fn updater_config() -> UpdaterConfig {
+fn updater_config() -> UpdaterConfig {
 	let config =
 		UpdaterConfig::new(GITHUB_REPO, "whatSnap", "whatSnap", MINISIGN_PUBLIC_KEY, env!("CARGO_PKG_VERSION"))
 			.with_commit(env!("WHATSNAP_COMMIT_HASH"))
 			.with_install_kind(install_kind());
-	// On Linux the package is whatSnap.tar.gz, built for x64 only.
+	// On Linux the packages are whatSnap.AppImage and whatSnap.tar.gz, built for x64 only.
 	// The arm64 packages are whatSnap-arm64.zip and whatSnap_setup-arm64.exe; x64 stays unsuffixed.
 	#[cfg(target_arch = "aarch64")]
 	let config = config.with_asset_suffix("-arm64");

@@ -11,6 +11,26 @@ pub fn current_exe() -> std::io::Result<PathBuf> {
 	Ok(exe)
 }
 
+/// What to start to run whatSnap again: the AppImage, or else the program itself. An
+/// AppImage's program is in a mount that goes away when this copy exits.
+#[cfg(not(target_os = "windows"))]
+pub fn launch_path() -> std::io::Result<PathBuf> {
+	appimage().map_or_else(current_exe, Ok)
+}
+
+/// The AppImage this copy runs from.
+#[cfg(not(target_os = "windows"))]
+pub fn appimage() -> Option<PathBuf> {
+	appimage_of(&current_exe().ok()?, std::env::var_os("APPIMAGE")?.into(), std::env::var_os("APPDIR")?.into())
+}
+
+/// Programs that an AppImage starts inherit its variables, so they only count when
+/// whatSnap itself is inside that AppImage's mount.
+#[cfg(not(target_os = "windows"))]
+fn appimage_of(exe: &std::path::Path, appimage: PathBuf, mount: PathBuf) -> Option<PathBuf> {
+	(mount.is_absolute() && exe.starts_with(mount)).then_some(appimage)
+}
+
 pub fn app_data_dir() -> PathBuf {
 	let dir = local_app_data_base().join("whatSnap");
 	let _ = std::fs::create_dir_all(&dir);
@@ -151,5 +171,17 @@ pub fn rotate_log(name: &str) {
 		let rotated = log_dir().join(format!("{name}.1"));
 		let _ = std::fs::remove_file(&rotated);
 		let _ = std::fs::rename(&path, rotated);
+	}
+}
+
+#[cfg(all(test, not(target_os = "windows")))]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn another_programs_appimage_is_not_ours() {
+		let ours = |exe: &str| appimage_of(exe.as_ref(), "/home/a/App.AppImage".into(), "/tmp/.mount_App1".into());
+		assert_eq!(ours("/tmp/.mount_App1/whatSnap.bin"), Some("/home/a/App.AppImage".into()));
+		assert_eq!(ours("/home/a/whatSnap/whatSnap.bin"), None);
 	}
 }

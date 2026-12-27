@@ -129,7 +129,7 @@ pub fn set_enabled(enabled: bool) -> bool {
 	if !enabled {
 		return std::fs::remove_file(&path).is_ok() || !path.exists();
 	}
-	let Ok(exe) = crate::platform::paths::current_exe() else { return false };
+	let Ok(exe) = crate::platform::paths::launch_path() else { return false };
 	let entry = format!(
 		"[Desktop Entry]\nType=Application\nName=whatSnap\nIcon=whatsnap\nExec={} {BACKGROUND_FLAG}\n",
 		exec_quoted(&exe.to_string_lossy())

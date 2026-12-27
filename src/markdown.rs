@@ -57,16 +57,13 @@ pub fn parse_markdown_spans(text: &str) -> Vec<StyledSpan> {
 /// gave out.
 const MAX_EMPHASIS_DEPTH: usize = 8;
 
-/// How far past an opening marker its closing marker may be, in
-/// characters. Every opener otherwise rescans to the end of the
-/// line, which is quadratic on lines dense with markers; past this
-/// the marker is read as plain text.
-const MAX_EMPHASIS_SPAN: usize = 4096;
-
 fn parse_chars(chars: &[char], current_style: TextStyle, depth: usize) -> Vec<StyledSpan> {
 	let mut spans: Vec<StyledSpan> = Vec::new();
 	let mut scan_start = 0;
 	let mut i = 0;
+	// Per marker, up to where it is known that nothing closes it: without
+	// this a line full of openers is searched to its end for each of them.
+	let mut unclosed_until = [0usize; 3];
 
 	while i < chars.len() {
 		let c = chars[i];
@@ -135,11 +132,16 @@ fn parse_chars(chars: &[char], current_style: TextStyle, depth: usize) -> Vec<St
 			let next_ok = i + 1 < chars.len() && !chars[i + 1].is_whitespace() && chars[i + 1] != delim;
 			let prev_ok = i == 0 || opens_after(chars[i - 1]);
 
-			if next_ok && prev_ok && depth < MAX_EMPHASIS_DEPTH {
+			let unclosed = &mut unclosed_until[match delim {
+				'*' => 0,
+				'_' => 1,
+				_ => 2,
+			}];
+
+			if next_ok && prev_ok && depth < MAX_EMPHASIS_DEPTH && i >= *unclosed {
 				let mut close_idx = None;
 				let mut j = i + 1;
-				let scan_end = (i + 1 + MAX_EMPHASIS_SPAN).min(chars.len());
-				while j < scan_end {
+				while j < chars.len() {
 					if chars[j] == delim {
 						let prev_j_ok = !chars[j - 1].is_whitespace();
 						let next_j_ok = j + 1 >= chars.len() || closes_before(chars[j + 1]);
@@ -171,6 +173,7 @@ fn parse_chars(chars: &[char], current_style: TextStyle, depth: usize) -> Vec<St
 					scan_start = i;
 					continue;
 				}
+				*unclosed = j;
 			}
 		}
 
@@ -408,17 +411,17 @@ mod tests {
 	}
 
 	#[test]
-	fn test_span_past_the_cap_is_literal() {
-		let text = format!("*{}*", "x".repeat(MAX_EMPHASIS_SPAN + 100));
+	fn test_a_long_message_can_be_bold_from_end_to_end() {
+		let text = format!("*{}*", "x".repeat(20_000));
 		let spans = parse_markdown_spans(&text);
 		assert_eq!(spans.len(), 1);
-		assert_eq!(spans[0].text, text);
-		assert_eq!(spans[0].style, TextStyle::default());
-
-		let text = format!("*{}*", "x".repeat(100));
-		let spans = parse_markdown_spans(&text);
-		assert_eq!(spans.len(), 1);
-		assert_eq!(spans[0].text, "x".repeat(100));
+		assert_eq!(spans[0].text.len(), 20_000);
 		assert_eq!(spans[0].style, TextStyle::bold());
+	}
+
+	#[test]
+	fn test_an_unclosed_marker_does_not_stop_the_next_line() {
+		let spans = parse_markdown_spans("*a *b\n*c*");
+		assert_eq!(spans.last().map(|s| (s.text.as_str(), s.style)), Some(("c", TextStyle::bold())));
 	}
 }
