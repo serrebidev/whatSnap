@@ -51,6 +51,12 @@ fn settings_language_override() -> Option<UiLanguage> {
 		if val.starts_with("\"fr\"") {
 			return Some(UiLanguage::French);
 		}
+		if val.starts_with("\"it\"") {
+			return Some(UiLanguage::Italian);
+		}
+		if val.starts_with("\"nl\"") {
+			return Some(UiLanguage::Dutch);
+		}
 		if val.starts_with("\"en\"") {
 			return Some(UiLanguage::English);
 		}
@@ -68,6 +74,8 @@ pub(crate) enum UiLanguage {
 	English,
 	Indonesian,
 	French,
+	Italian,
+	Dutch,
 }
 
 fn ui_language() -> UiLanguage {
@@ -80,6 +88,8 @@ fn ui_language() -> UiLanguage {
 		match lang_id & 0x03ff {
 			0x21 => UiLanguage::Indonesian,
 			0x0c => UiLanguage::French,
+			0x10 => UiLanguage::Italian,
+			0x13 => UiLanguage::Dutch,
 			_ => UiLanguage::English,
 		}
 	})
@@ -91,6 +101,14 @@ pub(crate) fn is_indonesian() -> bool {
 
 pub(crate) fn is_french() -> bool {
 	ui_language() == UiLanguage::French
+}
+
+pub(crate) fn is_italian() -> bool {
+	ui_language() == UiLanguage::Italian
+}
+
+pub(crate) fn is_dutch() -> bool {
+	ui_language() == UiLanguage::Dutch
 }
 
 pub fn app_dir() -> PathBuf {
@@ -163,6 +181,10 @@ fn run_sign_as_admin() -> Result<(), SignFailure> {
 			"tidak dapat menemukan whatSnapShare.exe"
 		} else if is_french() {
 			"impossible de trouver whatSnapShare.exe"
+		} else if is_italian() {
+			"impossibile trovare whatSnapShare.exe"
+		} else if is_dutch() {
+			"kan whatSnapShare.exe niet vinden"
 		} else {
 			"can't find whatSnapShare.exe"
 		};
@@ -189,6 +211,10 @@ fn run_sign_as_admin() -> Result<(), SignFailure> {
 				"Windows tidak menjalankan langkah administrator"
 			} else if is_french() {
 				"Windows n'a pas lancé l'étape administrateur"
+			} else if is_italian() {
+				"Windows non ha avviato il passaggio da amministratore"
+			} else if is_dutch() {
+				"Windows heeft de administratorstap niet gestart"
 			} else {
 				"Windows didn't start the administrator step"
 			};
@@ -208,6 +234,10 @@ fn run_sign_as_admin() -> Result<(), SignFailure> {
 			"penandatanganan sebagai administrator gagal tanpa keterangan"
 		} else if is_french() {
 			"la signature en tant qu'administrateur a échoué sans donner de raison"
+		} else if is_italian() {
+			"la firma come amministratore non è riuscita, senza indicare il motivo"
+		} else if is_dutch() {
+			"ondertekenen als administrator is mislukt zonder opgave van reden"
 		} else {
 			"signing as administrator failed without saying why"
 		}
@@ -278,6 +308,10 @@ fn try_enable() -> Result<&'static str, String> {
 			"Salinan whatSnap ini tidak menyertakan paket menu Bagikan. Instal ulang whatSnap lalu coba lagi."
 		} else if is_french() {
 			"Cette copie de whatSnap ne contient pas le paquet du menu Partager. Réinstallez whatSnap et réessayez."
+		} else if is_italian() {
+			"Questa copia di whatSnap non contiene il pacchetto del menu Condividi. Reinstalla whatSnap e riprova."
+		} else if is_dutch() {
+			"Deze kopie van whatSnap bevat het pakket voor het menu Delen niet. Installeer whatSnap opnieuw en probeer het nogmaals."
 		} else {
 			"This copy of whatSnap doesn't include the Share menu package. Reinstall whatSnap and try again."
 		};
@@ -291,6 +325,10 @@ fn try_enable() -> Result<&'static str, String> {
 					"whatSnap tidak ditambahkan ke menu Bagikan karena perlu persetujuan administrator satu kali. Anda masih dapat mengirim file lewat Kirim ke di menu Explorer."
 				} else if is_french() {
 					"whatSnap n'a pas été ajouté au menu Partager, car un administrateur doit l'approuver une fois. Vous pouvez toujours envoyer des fichiers avec Envoyer vers dans le menu de l'Explorateur."
+				} else if is_italian() {
+					"whatSnap non è stato aggiunto al menu Condividi, perché un amministratore deve approvarlo una volta. Puoi comunque inviare file con Invia a nel menu di Esplora file."
+				} else if is_dutch() {
+					"whatSnap is niet aan het menu Delen toegevoegd, omdat een administrator dat eenmalig moet goedkeuren. Je kunt nog steeds bestanden verzenden met Kopiëren naar in het menu van Verkenner."
 				} else {
 					"whatSnap wasn't added to the Share menu, because that needs an administrator to approve it once. You can still send files with Send to in Explorer's menu."
 				};
@@ -302,6 +340,10 @@ fn try_enable() -> Result<&'static str, String> {
 					format!("whatSnap tidak dapat ditambahkan ke menu Bagikan.\n\nPenandatanganan gagal: {reason}")
 				} else if is_french() {
 					format!("whatSnap n'a pas pu être ajouté au menu Partager.\n\nÉchec de la signature : {reason}")
+				} else if is_italian() {
+					format!("Impossibile aggiungere whatSnap al menu Condividi.\n\nFirma non riuscita: {reason}")
+				} else if is_dutch() {
+					format!("whatSnap kon niet aan het menu Delen worden toegevoegd.\n\nOndertekenen mislukt: {reason}")
 				} else {
 					format!("whatSnap couldn't be added to the Share menu.\n\nSigning failed: {reason}")
 				};
@@ -313,6 +355,10 @@ fn try_enable() -> Result<&'static str, String> {
 		"whatSnap kini ada di menu Bagikan Windows."
 	} else if is_french() {
 		"whatSnap est maintenant dans le menu Partager de Windows."
+	} else if is_italian() {
+		"whatSnap ora è nel menu Condividi di Windows."
+	} else if is_dutch() {
+		"whatSnap staat nu in het Windows-menu Delen."
 	} else {
 		"whatSnap is now in the Windows Share menu."
 	};
@@ -322,6 +368,10 @@ fn try_enable() -> Result<&'static str, String> {
 			format!("whatSnap tidak dapat ditambahkan ke menu Bagikan.\n\n{e}")
 		} else if is_french() {
 			format!("whatSnap n'a pas pu être ajouté au menu Partager.\n\n{e}")
+		} else if is_italian() {
+			format!("Impossibile aggiungere whatSnap al menu Condividi.\n\n{e}")
+		} else if is_dutch() {
+			format!("whatSnap kon niet aan het menu Delen worden toegevoegd.\n\n{e}")
 		} else {
 			format!("whatSnap couldn't be added to the Share menu.\n\n{e}")
 		}

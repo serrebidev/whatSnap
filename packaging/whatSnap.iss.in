@@ -2,7 +2,7 @@
 ; target\release\whatSnap.iss, beside the files it installs. `cargo release`
 ; compiles it; the @NAME@ values come from shipfitter's configure_file.
 ; build.rs adds a UTF-8 byte order mark to the generated script, so Inno
-; Setup reads the accented letters of the French messages correctly.
+; Setup reads the accented letters of the translated messages correctly.
 
 #define AppName "whatSnap"
 #define AppExe "whatSnap.exe"
@@ -57,14 +57,22 @@ ShowLanguageDialog=auto
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
 
 [CustomMessages]
 english.ShareMenuTask=Show whatSnap in the Windows Share menu (an administrator has to approve this once)
 french.ShareMenuTask=Afficher whatSnap dans le menu Partager de Windows (un administrateur doit l'approuver une fois)
+italian.ShareMenuTask=Mostra whatSnap nel menu Condividi di Windows (un amministratore deve approvarlo una volta)
+dutch.ShareMenuTask=whatSnap tonen in het Windows-menu Delen (een administrator moet dit één keer goedkeuren)
 english.ShareMenuFailed=whatSnap couldn't be added to the Share menu. You can try again from whatSnap's Settings.
 french.ShareMenuFailed=whatSnap n'a pas pu être ajouté au menu Partager. Vous pouvez réessayer depuis les paramètres de whatSnap.
+italian.ShareMenuFailed=Impossibile aggiungere whatSnap al menu Condividi. Puoi riprovare dalle Impostazioni di whatSnap.
+dutch.ShareMenuFailed=whatSnap kon niet aan het menu Delen worden toegevoegd. Je kunt het opnieuw proberen via de instellingen van whatSnap.
 english.DeleteDataQuestion=Also delete your whatSnap data?%n%nThis removes the WhatsApp session, local message history and media cached by the app in:%n%1%n%nFiles you saved elsewhere with Save as are not touched. You would need to link your phone again. Choose No to keep it.
 french.DeleteDataQuestion=Supprimer aussi vos données whatSnap ?%n%nCela supprime la session WhatsApp, l'historique local des messages et les médias mis en cache par l'application dans :%n%1%n%nLes fichiers que vous avez enregistrés ailleurs avec Enregistrer sous ne sont pas touchés. Vous devrez associer à nouveau votre téléphone. Choisissez Non pour les conserver.
+italian.DeleteDataQuestion=Eliminare anche i tuoi dati di whatSnap?%n%nVerranno rimossi la sessione di WhatsApp, la cronologia locale dei messaggi e i file multimediali salvati dall'app in:%n%1%n%nI file che hai salvato altrove con Salva con nome non vengono toccati. Dovrai collegare di nuovo il telefono. Scegli No per conservarli.
+dutch.DeleteDataQuestion=Ook je whatSnap-gegevens verwijderen?%n%nHiermee verwijder je de WhatsApp-sessie, de lokale berichtgeschiedenis en de media die de app heeft opgeslagen in:%n%1%n%nBestanden die je met Opslaan als ergens anders hebt opgeslagen, blijven staan. Je moet je telefoon daarna opnieuw koppelen. Kies Nee om de gegevens te bewaren.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

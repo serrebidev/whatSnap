@@ -116,7 +116,7 @@ static RICH_PREFIX_TEXTS: [&str; 11] = [
 ];
 
 /// Error and status messages said exactly like this.
-static BACKEND_TEXTS: [&str; 125] = [
+static BACKEND_TEXTS: [&str; 132] = [
 	"Invalid call link",
 	"This call is full.",
 	"Please update WhatsApp to join this call.",
@@ -242,10 +242,17 @@ static BACKEND_TEXTS: [&str; 125] = [
 	"Couldn't download the sticker's sound.",
 	"Only text can be scheduled on this account.",
 	"WhatsApp doesn't let this account create a username yet. When it does, you can create one on your phone.",
+	"View once voice messages can't be transcribed.",
+	"The transcription service found no speech in this voice message.",
+	"No transcription server is set. Enter one in Settings, Chats.",
+	"The transcription server address must start with https:// or http://.",
+	"The transcription server took too long to answer.",
+	"The transcription server's answer had no transcript in it.",
+	"The request is too large. Try sending less text or fewer items at once.",
 ];
 
 /// "Something failed: {}" errors, the reason kept as it is.
-static ERROR_PREFIX_TEXTS: [&str; 81] = [
+static ERROR_PREFIX_TEXTS: [&str; 89] = [
 	"Failed to answer call: {}",
 	"Failed to delete chat: {}",
 	"Failed to clear chat: {}",
@@ -327,6 +334,14 @@ static ERROR_PREFIX_TEXTS: [&str; 81] = [
 	"Couldn't load WhatsApp's sticker packs: {}",
 	"unknown participant action: {}",
 	"invalid participant number(s), skipped: {}",
+	"Couldn't start the voice chat: {}",
+	"Couldn't read the voice message: {}",
+	"Couldn't reach the transcription server: {}",
+	"The transcription server address isn't valid: {}",
+	"The transcription server refused the API key {}",
+	"The transcription server returned an error {}",
+	"The transcription server returned HTTP error {}",
+	"Couldn't clear the chats of the account used before, so the login was stopped: {}",
 ];
 
 /// `you` when WhatsApp names the user ("You left"), else `other` with the name

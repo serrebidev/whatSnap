@@ -14,11 +14,12 @@ const WXSTD_AR_MO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wxstd_ar.mo
 const WXSTD_FR_MO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wxstd_fr.mo"));
 const WXSTD_ID_MO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wxstd_id.mo"));
 const WXSTD_IT_MO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wxstd_it.mo"));
+const WXSTD_NL_MO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wxstd_nl.mo"));
 
 /// The languages the stock wxWidgets, wx-utils and ship-shape dialogs (update
 /// checks, shortcut editing, Yes/No buttons) are translated into, from the
 /// tables in build.rs.
-pub const STOCK_DIALOG_LANGUAGES: [&str; 4] = ["ar", "fr", "id", "it"];
+pub const STOCK_DIALOG_LANGUAGES: [&str; 5] = ["ar", "fr", "id", "it", "nl"];
 
 /// The stock wxWidgets catalog for `lang` ("it", "it_IT"...), if there is one.
 pub fn wxstd_catalog(lang: &str) -> Option<&'static [u8]> {
@@ -27,6 +28,7 @@ pub fn wxstd_catalog(lang: &str) -> Option<&'static [u8]> {
 		Some("fr") => Some(WXSTD_FR_MO),
 		Some("id") => Some(WXSTD_ID_MO),
 		Some("it") => Some(WXSTD_IT_MO),
+		Some("nl") => Some(WXSTD_NL_MO),
 		_ => None,
 	}
 }
@@ -227,6 +229,18 @@ mod tests {
 		assert_eq!(po::translate(index, "Chats"), Some("الدردشات"));
 		assert_eq!(po::translate(index, "Disappearing Messages"), Some("الرسائل ذاتية الاختفاء"));
 		assert_eq!(po::translate(index, "Libya"), Some("ليبيا"));
+	}
+
+	#[test]
+	fn dutch_is_selectable_and_translates_core_strings() {
+		assert_eq!(LanguageChoice::from_code("nl").as_str(), "nl");
+		assert!(language_choices().contains(&("Nederlands", "nl")));
+		assert!(wxstd_catalog("nl-NL").is_some());
+		let index = po::catalog_index("nl").unwrap();
+		assert_eq!(po::translate(index, "Starred Messages"), Some("Berichten met ster"));
+		assert_eq!(po::translate(index, "Disappearing Messages"), Some("Verdwijnende berichten"));
+		assert_eq!(po::translate(index, "%I:%M %p"), Some("%H:%M"));
+		assert_eq!(po::translate(index, "Netherlands"), Some("Nederland"));
 	}
 
 	#[test]

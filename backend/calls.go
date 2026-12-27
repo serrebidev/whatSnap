@@ -716,6 +716,12 @@ func (acc *Account) handlePlaceCall(data []byte) {
 	parsedJID, err := types.ParseJID(target)
 	if err != nil {
 		log.Println("Invalid JID for place_call:", err)
+		// The window is already on screen and only call_placed or call_failed
+		// takes it down, so a call that never leaves has to say it failed.
+		acc.broadcastEvent("call_failed", map[string]string{
+			"jid":     target,
+			"message": err.Error(),
+		})
 		return
 	}
 

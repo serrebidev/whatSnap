@@ -2084,6 +2084,7 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				let message_id = data.get("message_id").and_then(|m| m.as_str()).unwrap_or("");
 				let reason = data.get("message").and_then(|m| m.as_str()).unwrap_or("");
 				state.borrow_mut().transcribing.remove(message_id);
+				let reason = crate::i18n::translate_backend_message(reason);
 				let spoken = crate::i18n::tr_fmt("Couldn't transcribe the voice message: {}", &[&reason]);
 				crate::platform::announce::announce(parts.conversations_parts.messages_announcer, &spoken);
 			}

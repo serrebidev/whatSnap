@@ -14,7 +14,7 @@ Usare un client di terze parti può violare i Termini di servizio di WhatsApp. W
 Usi whatSnap a tuo rischio. Se non puoi permetterti di perdere il tuo account WhatsApp, non usare whatSnap con quell'account. whatSnap è fornito così com'è, senza alcuna garanzia. I suoi autori e collaboratori non sono responsabili di quello che succede al tuo account, ai tuoi dati o al tuo dispositivo per averlo usato, comprese limitazioni, blocchi e messaggi persi.
 
 ## Requisiti di sistema
-- Windows 10 o 11, su x64 o arm64.
+- Windows 10 o 11, su x64 o arm64. Una versione per Linux è in anteprima, per x64.
 - WhatsApp sul telefono. whatSnap è un dispositivo collegato, quindi ti serve un telefono con WhatsApp per collegarlo la prima volta.
 
 ## Funzioni principali
@@ -24,6 +24,7 @@ Usi whatSnap a tuo rischio. Se non puoi permetterti di perdere il tuo account Wh
   - Risposte, inoltro, modifica, eliminazione, reazioni e messaggi importanti.
   - Foto, video, file audio, documenti, contatti (apri un contatto che ti hanno inviato per scrivergli o salvarlo), sticker e invio di contenuti visualizzabili una volta. Come in WhatsApp Web, i messaggi visualizzabili una volta che ricevi si possono aprire solo sul telefono.
   - Messaggi vocali, che puoi mettere in pausa mentre registri. whatSnap può togliere il rumore di fondo.
+  - Trascrizioni dei messaggi vocali, con un servizio di trascrizione compatibile con OpenAI che configuri tu (disattivate di base). Vedi [Trascrivere i messaggi vocali](#trascrivere-i-messaggi-vocali).
   - Sondaggi, quiz ed eventi. I sondaggi possono chiudersi a un'ora stabilita, nascondere chi ha votato e avere la domanda modificata, quando WhatsApp attiva queste funzioni per il tuo account.
   - Sticker sonori, brani condivisi e i messaggi recenti che un membro condivide con te quando ti aggiunge a un gruppo.
   - Menzioni, anteprime dei link e messaggi effimeri.
@@ -38,7 +39,7 @@ Usi whatSnap a tuo rischio. Se non puoi permetterti di perdere il tuo account Wh
   - whatSnap si ricollega da solo se la rete cade durante una chiamata.
 - Più account WhatsApp in una sola finestra. Ogni account resta connesso e ti avvisa, e passi da uno all'altro con `Ctrl+Maiusc+A`.
 - Un visualizzatore degli stati e un lettore video nell'app.
-- Emoji e sticker, compresi il negozio di sticker di WhatsApp e i tuoi sticker preferiti.
+- Emoji, sticker e GIF, compresi il negozio di sticker di WhatsApp, i tuoi sticker preferiti e la ricerca di GIF con le stesse categorie di WhatsApp Web.
 - Controllo ortografico nella casella del messaggio, con il correttore di Windows.
 - Elenchi di chat e filtri, blocco delle chat, silenzia, fissa, archivia, esporta e segnala.
 - Impostazioni che si sincronizzano con WhatsApp Web e WhatsApp per Windows.
@@ -55,13 +56,19 @@ La release contiene questi file:
 - `whatSnap_setup.exe` installa whatSnap. Il programma di installazione può aggiungere un'icona sul desktop e può aggiungere whatSnap al menu Condividi di Windows.
 - `whatSnap.zip` è la versione portable. Estraila in una cartella, poi avvia `whatSnap.exe`. Tieni la cartella `backend` accanto a `whatSnap.exe`.
 - `whatSnap_setup-arm64.exe` e `whatSnap-arm64.zip` sono gli stessi file per i computer Windows su ARM.
+- `whatSnap.AppImage` è l'anteprima per Linux sui computer x64. Funziona sulla maggior parte delle distribuzioni dal 2022 in poi. Salvalo nella tua cartella home, consenti che venga eseguito (nelle proprietà del file, o con `chmod +x whatSnap.AppImage`), poi aprilo.
+- `whatSnap.tar.gz` è la stessa cosa sotto forma di cartella. Estrailo in una cartella a parte nella tua cartella home, poi avvia `whatSnap` da lì.
+
+Per un breve periodo c'è stato anche un `whatSnap.rpm`. Non riceve più aggiornamenti: rimuovilo con `sudo dnf remove whatsnap`, poi usa l'AppImage. Il tuo account e le impostazioni restano.
+
+Le videochiamate, la condivisione dello schermo o dell'audio del computer, la riproduzione dei video, il controllo ortografico e la risposta da una notifica non sono ancora disponibili su Linux.
 
 ## Aggiornamento
 whatSnap controlla se c'è una nuova versione quando si avvia. Se c'è, ti mostra cosa è cambiato e ti chiede se vuoi aggiornare. Se rispondi di sì, whatSnap scarica l'aggiornamento, si chiude, lo installa e si riavvia. Non devi collegare di nuovo il telefono.
 
 Per controllare tu, usa `Guida -> Controlla aggiornamenti...`. Per disattivare il controllo all'avvio, usa la scheda Generali delle impostazioni. Dalla versione 0.2.0, whatSnap si aggiorna sempre all'ultima versione di sviluppo; non c'è un canale stabile da scegliere.
 
-whatSnap installa un aggiornamento solo se la sua firma è corretta. Una copia portable aggiorna i file nella propria cartella. Una copia installata avvia il nuovo programma di installazione.
+whatSnap installa un aggiornamento solo se la sua firma è corretta. Una copia portable aggiorna i file nella propria cartella, e un'AppImage sostituisce sé stessa. Su Linux, una copia in una cartella in cui non puoi scrivere si aggiorna da dove l'hai installata. Una copia installata avvia il nuovo programma di installazione.
 
 ## Flag del server
 WhatsApp attiva le nuove funzioni un account alla volta, usando dei flag delle funzioni che il suo server invia a ogni dispositivo collegato. Per vederli, usa `Guida -> Esporta i flag del server...` e scegli dove salvare il file di testo. Il file elenca per primi i flag diversi dai valori predefiniti di WhatsApp Web, così le funzioni che il tuo account ha ricevuto in anticipo si notano subito. Poi vengono i flag che WhatsApp Web non conosce ancora, poi quelli uguali ai valori predefiniti.
@@ -110,6 +117,8 @@ La finestra principale ha tre parti:
 - La chat aperta. Contiene l'elenco Messaggi e la casella del messaggio.
 
 Usa `Tab` e `Maiusc+Tab` per spostarti tra i controlli. Usa da `Alt+1` ad `Alt+7` per andare a una sezione da qualsiasi punto. Trovi queste scorciatoie nel menu Vai.
+
+In qualsiasi elenco, scrivi velocemente le prime lettere di un nome per raggiungerlo: `a`, `l`, `i` va alla prima riga che inizia con "Ali". Scrivi di nuovo la stessa lettera per andare alla riga successiva che inizia così. Aspetta un secondo per iniziare una nuova ricerca.
 
 Per cambiare l'ordine delle sezioni, seleziona una sezione nell'elenco Navigazione principale e premi `Ctrl+Maiusc+Freccia sinistra` o `Ctrl+Maiusc+Freccia destra`. Il menu Vai segue lo stesso ordine. Le scorciatoie con `Alt` restano legate alle loro sezioni.
 
@@ -166,6 +175,13 @@ La casella `Filtri` mostra solo alcune chat: Tutte le chat, Non lette, Preferiti
 - `Ctrl+N` inizia una nuova chat. Puoi scegliere un contatto o scrivere un numero di telefono. Dove WhatsApp ha attivato i nomi utente per il tuo account, puoi anche scrivere `@username`, oppure `@username:key` per chi usa una chiave del nome utente. Se serve una chiave che non hai scritto, premi `Invio` sulla riga e scrivila.
 - `Ctrl+Maiusc+N` crea un nuovo gruppo.
 - `Chat -> Nuova community...` crea una nuova community.
+
+### Blocco app
+Il blocco app blocca tutto whatSnap con una password, come il blocco app di WhatsApp Web. Attivalo in `Impostazioni -> Privacy -> Blocco app` selezionando la casella `Attiva il blocco app`. Una finestra chiede la password due volte, in `Password` e `Conferma password` (da 6 a 128 lettere, numeri e segni di punteggiatura comuni); premi `OK`. `Blocca automaticamente` sceglie quando si blocca da solo (dopo 1 minuto, 15 minuti, 1 ora o 8 ore senza attività). Il tempo senza attività si conta dall'ultimo tasto premuto o dall'ultimo movimento del mouse mentre whatSnap è la finestra attiva, oppure da quando sei passato a un'altra finestra.
+
+`Account -> Blocca app` (`Ctrl+Maiusc+L`) lo blocca subito. Se il blocco app è disattivato, apre invece le Impostazioni su `Attiva il blocco app`. Finché è bloccato, whatSnap è disconnesso da WhatsApp: non arrivano messaggi, chiamate o notifiche, e la finestra mostra solo la schermata di blocco. Scrivi la password e premi `Sblocca`. whatSnap è bloccato anche quando si avvia.
+
+whatSnap conserva le chat di ogni account in un database cifrato. La sua chiave è protetta da Windows per il tuo account utente e, quando il blocco app è attivo, anche dalla tua password. Finché è bloccato, whatSnap non apre nemmeno il database. Quindi, senza la password, l'unico modo per rientrare è disconnettersi: premi `Password dimenticata?` nella schermata di blocco. Questo elimina le tue chat su questo computer e disattiva il blocco app; poi collega di nuovo whatSnap dal telefono. Dopo 10 password errate whatSnap si disconnette allo stesso modo, come fa WhatsApp Web. Per cambiare quando si blocca, scegli un altro tempo in `Blocca automaticamente`; vale subito. Per disattivare il blocco app, deseleziona `Attiva il blocco app` e scrivi la password attuale.
 
 ### Chat bloccate
 Una chat bloccata non compare nell'elenco delle chat. Quando hai delle chat bloccate, sotto `Nuova chat` compare un pulsante `Chat bloccate`. Premilo e scrivi il tuo codice segreto per mostrarle.
@@ -237,6 +253,13 @@ Il messaggio più recente è in fondo. Quando sali, whatSnap carica i messaggi p
 | `S` | Segna o togli come importante. |
 | `F` | Inoltra. |
 | `V` | Vota in un sondaggio, o rispondi a un evento. |
+| `I` | Info messaggio: chi ha ricevuto e letto il tuo messaggio, o i voti di un sondaggio. |
+| `P` | Rispondi in privato a un messaggio di un gruppo. |
+| `D` | Scarica il file del messaggio. |
+| `Ctrl+S` | Salva il file o il messaggio vocale in un file che scegli tu. Se non è ancora scaricato, lo scarica. |
+| `Ctrl+R` | Riprova a inviare un tuo messaggio in attesa o non riuscito. |
+| `Ctrl+Maiusc+C` | Copia un link del messaggio. Quando ce ne sono diversi, scegline uno. |
+| `X` | Trascrivi un messaggio vocale. |
 | `Canc` | Elimina. |
 | `Alt+Maiusc+R` | Reagisci, o vedi chi ha reagito. |
 | Da `Ctrl+1` a `Ctrl+0` | Reagisci con una delle tue 10 reazioni rapide. Premilo di nuovo per togliere la reazione. |
@@ -247,18 +270,33 @@ Il messaggio più recente è in fondo. Quando sali, whatSnap carica i messaggi p
 
 In qualsiasi punto di una chat aperta, `Alt+Maiusc+1` legge il messaggio più recente, `Alt+Maiusc+2` quello prima, e così via fino ad `Alt+Maiusc+0` per il decimo più recente, senza spostare il cursore nell'elenco dei messaggi. Premi lo stesso tasto due volte velocemente per aprire quel messaggio nella finestra `Visualizza testo del messaggio`. Se i messaggi più recenti non sono caricati perché sei saltato indietro nella chat, premi prima `Fine` nell'elenco dei messaggi.
 
-Se nelle impostazioni è attivo `Scrivere una lettera nell'elenco messaggi inizia un messaggio`, scrivere una lettera, una cifra o un segno di punteggiatura nell'elenco ti porta nella casella del messaggio con quel carattere. I tasti con le lettere dell'elenco richiedono allora `Alt`: `Alt+R` risponde, `Alt+F` inoltra, `Alt+S` segna come importante, `Alt+V` vota e `Alt+J` torna indietro. `Alt+E`, `Alt+L` e `Alt+T` restano `Vai al campo messaggio` e `Leggi ad alta voce i nuovi messaggi`, quindi per modificare, andare avanti o sentire lo stato dall'elenco, assegna a quelle azioni altri tasti in `Scorciatoie da tastiera...`.
+Se nelle impostazioni è attivo `Scrivere una lettera nell'elenco messaggi inizia un messaggio`, scrivere una lettera, una cifra o un segno di punteggiatura nell'elenco ti porta nella casella del messaggio con quel carattere. I tasti con le lettere dell'elenco richiedono allora `Alt`: `Alt+R` risponde, `Alt+F` inoltra, `Alt+S` segna come importante, `Alt+V` vota, `Alt+X` trascrive e `Alt+J` torna indietro. `Alt+E`, `Alt+I`, `Alt+L` e `Alt+T` restano `Vai al campo messaggio`, `Info chat` e `Leggi ad alta voce i nuovi messaggi`, quindi per modificare, vedere le info di un messaggio, andare avanti o sentire lo stato dall'elenco, assegna a quelle azioni altri tasti in `Scorciatoie da tastiera...`.
 
 Mentre un messaggio vocale è in riproduzione, `Freccia sinistra` e `J` tornano indietro di 5 secondi, e `Freccia destra` e `L` vanno avanti di 5 secondi. Per andare avanti e indietro di un'altra quantità, da 2 secondi a 1 minuto, usa `Vai avanti e indietro nei messaggi vocali di` nella scheda Chat delle impostazioni. Quando è in pausa, questi tasti non gli fanno niente, quindi resta in pausa. Per cambiare la velocità, premi `[` per rallentare o `]` per accelerare, oppure usa il pulsante della velocità. Il suo nome è la velocità attuale, per esempio `1.0x`. Come in WA Web, la velocità che scegli viene mantenuta per tutti i messaggi vocali.
 
-Per fermare un messaggio vocale, premi `Maiusc+Spazio`. La volta successiva che lo riproduci, riparte dall'inizio. Quando chiudi la chat o apri un'altra chat, anche il messaggio vocale si ferma.
+Se riproduci un altro messaggio vocale mentre uno è in riproduzione o in pausa, whatSnap ricorda a che punto era arrivato il primo: quando lo riproduci di nuovo, continua da lì, finché non chiudi whatSnap. Uno che hai ascoltato fino alla fine riparte dall'inizio. Per fermare un messaggio vocale, premi `Maiusc+Spazio`. La volta successiva che lo riproduci, riparte dall'inizio. Quando chiudi la chat o apri un'altra chat, anche il messaggio vocale si ferma.
 
-Il menu delle azioni di un messaggio ha queste voci, quando valgono per il messaggio: `Copia`, `Copia link`, `Rispondi`, `Rispondi in privato`, `Inoltra...`, `Modifica`, `Elimina`, `Reagisci...` (oppure `Reagisci / Reazioni...`, o `Reazioni...` quando non puoi reagire), `Segna come importante` o `Togli importante`, `Riprova l'invio`, `Richiedi di nuovo`, `Salva messaggio vocale...`, `Info messaggio`, `Copia tutte le foto`, `Copia numero`, `Scrivi al numero`, `Scrivi al contatto`, `Visualizza contatto...`, `Scarica contatto...`, `Apri nelle mappe`, `Riproduci suono`, `Modifica la domanda del sondaggio...` e `Segnala...`. `Copia link` copia un link del messaggio, e chiede quale quando ce ne sono diversi. Quando reagisci, whatSnap dice "Hai reagito con" e l'emoji, oppure "Reazione rimossa". In un gruppo, un sottomenu per il mittente ti permette di scrivergli o chiamarlo. In un canale, un sottomenu ti permette di fissare un post, o vedere chi ha reagito o votato.
+### Trascrivere i messaggi vocali
+
+whatSnap può trasformare un messaggio vocale in testo, così puoi leggerlo con lo screen reader o il display braille invece di ascoltarlo. Usa un servizio di trascrizione scelto da te: OpenAI, Groq o un tuo server, per esempio un server faster-whisper installato da te. Va bene qualsiasi servizio che offre un endpoint `/audio/transcriptions` compatibile con OpenAI. Non viene scaricato o installato niente in più.
+
+La trascrizione è disattivata finché non la attivi. I messaggi vocali che trascrivi vengono inviati a quel servizio, e non viene inviato niente finché non chiedi una trascrizione. Per configurarla, apri la scheda Chat delle impostazioni, attiva `Trascrivi i messaggi vocali con un servizio di trascrizione online` e compila:
+
+- `Indirizzo del server`: l'indirizzo dell'API del servizio, per esempio `https://api.openai.com/v1` per OpenAI o `https://api.groq.com/openai/v1` per Groq. Per un tuo server, usa il suo indirizzo, per esempio `http://localhost:8000/v1`.
+- `Chiave API`: la chiave del tuo account presso il servizio. Lasciala vuota se il tuo server non la richiede. whatSnap conserva la chiave in Gestione credenziali di Windows, quindi non è mai nel file delle impostazioni né in un backup delle impostazioni.
+- `Modello`: di base `whisper-1`, che è quello di OpenAI. Groq lo chiama, per esempio, `whisper-large-v3-turbo`, e un tuo server indica i nomi dei suoi modelli nella sua documentazione.
+- `Lingua parlata`: un codice di due lettere, per esempio `it` o `en`, se i tuoi messaggi vocali sono sempre in una sola lingua. Lasciala vuota e il servizio rileva la lingua da solo.
+
+Per trascrivere un messaggio vocale, selezionalo e premi `X`, oppure scegli `Trascrivi` nel suo menu delle azioni. whatSnap dice "Trascrizione del messaggio vocale..." e poi legge la trascrizione. La trascrizione viene aggiunta al messaggio nell'elenco, dopo la sua durata, per esempio `Messaggio vocale Durata: 0:12. Trascrizione: Ci vediamo alle otto.` Per leggerla parola per parola o copiarla, premi `Maiusc+Invio`. whatSnap conserva la trascrizione, quindi premendo di nuovo `X` su quel messaggio la rilegge senza chiederla al servizio. Per chiederla di nuovo al servizio, per esempio dopo aver cambiato il modello o la lingua, scegli `Trascrivi di nuovo` nel menu delle azioni. Quando un messaggio viene eliminato, viene eliminata anche la sua trascrizione. I messaggi vocali a visualizzazione singola non si possono trascrivere.
+
+Il menu delle azioni di un messaggio ha queste voci, quando valgono per il messaggio: `Copia`, `Copia link`, `Rispondi`, `Rispondi in privato`, `Inoltra...`, `Modifica`, `Elimina`, `Reagisci...` (oppure `Reagisci / Reazioni...`, o `Reazioni...` quando non puoi reagire), `Segna come importante` o `Togli importante`, `Riprova l'invio`, `Richiedi di nuovo`, `Salva messaggio vocale...`, `Info messaggio`, `Copia tutte le foto`, `Trascrivi` o `Trascrivi di nuovo`, `Copia numero`, `Scrivi al numero`, `Scrivi al contatto`, `Visualizza contatto...`, `Scarica contatto...`, `Apri nelle mappe`, `Riproduci suono`, `Modifica la domanda del sondaggio...` e `Segnala...`. `Copia link` copia un link del messaggio, e chiede quale quando ce ne sono diversi. Quando reagisci, whatSnap dice "Hai reagito con" e l'emoji, oppure "Reazione rimossa". In un gruppo, un sottomenu per il mittente ti permette di scrivergli o chiamarlo. In un canale, un sottomenu ti permette di fissare un post, o vedere chi ha reagito o votato.
 
 ### Reazioni
 Un messaggio con delle reazioni le legge dopo il suo testo. In un gruppo con 4 o più reazioni, legge quante persone hanno reagito con ogni emoji, per esempio "reazioni: 👍 3 compreso te, ❤️ 2". Altrimenti legge ogni persona, per esempio "Amir ha reagito con 👍". In tutti e due i casi ne legge al massimo 5, poi "e altre 3 reazioni". `Come vengono lette le reazioni nelle chat`, nella scheda Chat delle impostazioni, può usare sempre i numeri, oppure sempre i nomi.
 
 Quando il messaggio selezionato ha delle reazioni, un pulsante `Vedi reazioni` segue l'elenco dei messaggi nell'ordine del Tab. Apre l'elenco di chi ha reagito.
+
+Quando una chat ha dei messaggi fissati, un elenco `Messaggi fissati` si trova subito prima dell'elenco dei messaggi, come la barra dei messaggi fissati in cima a una chat in WA Web. Premi `Maiusc+Tab` nell'elenco dei messaggi per raggiungerlo. Freccia su e Freccia giù si spostano tra i messaggi fissati, dal più vecchio, e `Invio` va a quel messaggio nella chat. Il menu contestuale ha anche `Rimuovi fissato`. L'elenco non c'è quando non è fissato niente.
 
 `Alt+Maiusc+R`, oppure `Reagisci...` nel menu delle azioni, apre la finestra Reazioni. Quando nessuno ha ancora reagito, ha un campo `Cerca emoji` e un elenco `Reazioni` con prima le tue reazioni rapide, poi le emoji che hai usato di recente. Nell'elenco, `Invio` reagisce con l'emoji selezionata, le cifre da `1` a `0` reagiscono con le tue reazioni rapide, e `Canc` toglie la tua reazione. Anche scegliere l'emoji con cui hai già reagito la toglie. Quando qualcuno ha reagito, la finestra ha due schede, `Reagisci` e `Chi ha reagito`; `Ctrl+Tab` passa dall'una all'altra. `Chi ha reagito` elenca ogni persona con la sua emoji e quando ha reagito, e `Filtra per reazione` mostra una sola emoji. Sulla tua riga, `Canc` toglie la tua reazione.
 
@@ -298,7 +336,7 @@ I nuovi messaggi nella chat aperta vengono letti ad alta voce. Per fermare quest
 - Per modificare, premi `E` su un tuo messaggio. Nella casella del messaggio, quando è vuota, `Freccia su` modifica il tuo ultimo messaggio, come WhatsApp sui telefoni e su Windows. Così si può modificare solo il tuo ultimissimo messaggio, e solo finché WhatsApp ti permette ancora di modificarlo. Per disattivare questa funzione, usa `Freccia su nella casella del messaggio vuota modifica il tuo ultimo messaggio` nella scheda Chat delle impostazioni. Per smettere di modificare, premi `Esc`, oppure usa `Annulla modifica`.
 - Per menzionare qualcuno in un gruppo, scrivi `@` e le prime lettere del suo nome.
 - Quando scrivi un link, whatSnap mostra la sua anteprima sopra la casella del messaggio quando smetti di scrivere, come WA Web. Premi `Maiusc+Tab` nella casella del messaggio per raggiungerla: legge "Anteprima del link:", il titolo e la descrizione, poi "Rimuovi". Premila per inviare il messaggio senza l'anteprima. La casella del messaggio si allarga mentre scrivi, fino a sei righe.
-- `Alt+Maiusc+E` apre il pannello delle emoji. `Alt+Maiusc+S` apre gli sticker. Nel pannello delle emoji, `Freccia giù` nel campo di ricerca va ai risultati.
+- `Alt+Maiusc+E` apre il pannello delle emoji. `Alt+Maiusc+S` apre gli sticker. La scheda `GIF` della stessa finestra (`Ctrl+Tab` passa da una scheda all'altra) ha le GIF di tendenza, le categorie e una ricerca. `Invio` su una GIF la invia. Quello che cerchi viene mandato a GIPHY o Klipy, come in WhatsApp Web. Nelle schede delle emoji e delle GIF, `Freccia giù` nel campo di ricerca va ai risultati.
 - Per trovare un'emoji mentre scrivi, come WA Web, scrivi `:` e almeno due lettere del suo nome, per esempio `:smi`. Puoi scrivere più di una parola, con uno spazio tra l'una e l'altra, per esempio `:white cane`. Sotto la casella del messaggio appare un elenco di massimo 10 emoji. Usa `Freccia su` e `Freccia giù` per scegliere, e `Invio` o `Tab` per inserirla. `Esc` chiude l'elenco.
 - Per formattare il testo come WA Web, selezionalo e premi `Ctrl+B` per il grassetto, `Ctrl+I` per il corsivo, `Ctrl+Maiusc+X` per il barrato, oppure `Ctrl+Maiusc+I` per il codice in linea. Premi di nuovo gli stessi tasti per togliere la formattazione. Senza niente di selezionato, i tasti inseriscono i due segni con il cursore in mezzo. whatSnap scrive i segni propri di WhatsApp, come `*bold*` e `_italic_`, che tutti vedono formattati.
 
@@ -402,9 +440,9 @@ Per chiamare, apri una chat e usa `Chiama` o `Videochiamata`. Puoi chiamare anch
 
 Quando chiami qualcuno, la finestra della chiamata mostra il nome della persona che chiami e il suo numero di telefono, se whatSnap lo conosce. Sotto mostra come sta andando la chiamata, come fa WhatsApp: `Chiamata in corso...` finché il suo telefono non riceve la chiamata, poi `Squilla...`, e `Connessione in corso...` quando risponde.
 
-Quando arriva una chiamata, si apre la finestra della chiamata e whatSnap fa sentire la suoneria. Premi `Alt+Maiusc+Y` per rispondere, o `Alt+Maiusc+N` per rifiutare. Queste due scorciatoie funzionano da tutti i programmi, ma solo mentre una chiamata squilla. Se un altro programma ne usa una, whatSnap te lo dice. `Ignora` (o `Esc`) chiude la finestra della chiamata e zittisce la suoneria, ma la chiamata continua a squillare: una barra in cima alla finestra principale offre allora `Apri finestra della chiamata`, `Rispondi` e `Rifiuta`. Quando una chiamata finisce, la finestra della chiamata resta aperta con `Richiama` e `Chiudi`.
+Quando arriva una chiamata, si apre la finestra della chiamata e whatSnap fa sentire la suoneria. Premi `Alt+Maiusc+Y` per rispondere, o `Alt+Maiusc+N` per rifiutare. Queste due scorciatoie funzionano da tutti i programmi, ma solo mentre una chiamata squilla. Se un altro programma ne usa una, whatSnap te lo dice. `Ignora` (o `Esc`) chiude la finestra della chiamata e zittisce la suoneria, ma la chiamata continua a squillare: una barra in cima alla finestra principale offre allora `Apri finestra della chiamata`, `Rispondi` e `Rifiuta`. Quando una chiamata finisce, la finestra della chiamata resta aperta con `Richiama` e `Chiudi`. La finestra della chiamata funziona anche mentre è aperta una finestra come Info contatto o Impostazioni, quindi puoi rispondere, rifiutare o chiudere una chiamata senza prima chiudere quella finestra.
 
-Se qualcuno ti chiama mentre sei già in chiamata, la chiamata non viene rifiutata: whatSnap dice chi sta chiamando e fa sentire il tono di chiamata in attesa (due bip brevi). La finestra della chiamata mostra allora `Chiudi la chiamata e rispondi` e `Rifiuta la chiamata in attesa`, e `Alt+Maiusc+Y` e `Alt+Maiusc+N` fanno la stessa cosa. Se la chiamata in corso finisce prima, quella in attesa squilla come una chiamata normale. Se chi chiama rinuncia, whatSnap ti dice che l'hai persa. Può restare in attesa una sola chiamata; un terzo che chiama sente che sei occupato.
+Se qualcuno ti chiama mentre sei già in chiamata, la chiamata non viene rifiutata: whatSnap dice chi sta chiamando e fa sentire il tono di chiamata in attesa (due bip brevi). Il focus resta dov'era. Il riquadro con le informazioni della chiamata aggiunge la chiamata in attesa sotto quella in corso, con il nome e il numero di chi chiama. La finestra della chiamata mostra allora `Chiudi la chiamata e rispondi`, `Rifiuta la chiamata in attesa`, `Silenzia la chiamata in attesa` (ferma il tono, ma per chi chiama continua a squillare) e `Silenzia (nome) fino alla fine di questa chiamata` (tiene in silenzio anche le altre chiamate di quella persona finché non finisce la chiamata in corso). `Alt+Maiusc+Y` e `Alt+Maiusc+N` rispondono alla chiamata in attesa o la rifiutano. Se la chiamata in corso finisce prima, quella in attesa squilla come una chiamata normale. Se chi chiama rinuncia, whatSnap ti dice che l'hai persa. Le chiamate in attesa silenziate, rifiutate e perse restano nella scheda Chiamate. Una chiamata silenziata viene comunque annunciata, in modo più discreto, e mostra comunque i suoi pulsanti. Può restare in attesa una sola chiamata; un terzo che chiama sente che sei occupato. Le impostazioni delle chiamate in attesa sono nella scheda Notifiche.
 
 La finestra della chiamata ha questi pulsanti:
 
@@ -532,8 +570,10 @@ Le scelte per le impostazioni "Chi può" sono Tutti, I miei contatti, I miei con
 - `Come vengono lette le reazioni nelle chat`: conteggi nei gruppi con 4 o più reazioni (il valore predefinito), sempre conteggi, oppure sempre ogni persona.
 - `Personalizza le reazioni rapide (Ctrl+1 - Ctrl+0)...`: scegli l'emoji per ogni tasto.
 - `Riproduci automaticamente il messaggio vocale successivo`
+- `Mostra il pulsante Riproduci messaggio vocale dopo i messaggi`: attivata di base. Se disattivata, `Tab` dall'elenco Messaggi lo salta, e `Invio` su un messaggio vocale lo riproduce comunque. Solo questo pulsante viene nascosto; i pulsanti come `Scarica` restano.
 - `Velocità di riproduzione predefinita`
 - `Vai avanti e indietro nei messaggi vocali di`: da 2 secondi a 1 minuto. 5 secondi di base.
+- `Trascrivi i messaggi vocali con un servizio di trascrizione online`, con `Indirizzo del server`, `Chiave API`, `Modello` e `Lingua parlata`. Disattivata di base. Vedi [Trascrivere i messaggi vocali](#trascrivere-i-messaggi-vocali).
 - `Controlla l'ortografia nel campo del messaggio`
 - `Avvisa quando una parola che scrivi è sbagliata`
 - `Riproduci automaticamente l'aggiornamento di stato successivo`
@@ -552,6 +592,9 @@ Le scelte per le impostazioni "Chi può" sono Tutti, I miei contatti, I miei con
 - `Notifiche delle chiamate`
 - `Suoni delle chiamate in arrivo`: riproduce la suoneria per le chiamate in arrivo.
 - `Suoneria delle chiamate` e `Suoneria delle chiamate di gruppo`: `WhatsApp`, le suonerie incluse in Windows (da `Windows Ring 1` a `10` e da `Windows Alarm 1` a `10`), oppure `File audio personalizzato`, con un pulsante `Scegli il file ...` dopo ciascuna. La suoneria si ripete finché non rispondi o la chiamata si interrompe. Quando ne scegli una, ne senti un breve pezzo.
+- `Notifiche delle chiamate in attesa`: mostra una notifica quando qualcuno ti chiama mentre sei in chiamata.
+- `Suono delle chiamate in attesa`: riproduci il tono di chiamata in attesa.
+- `Silenzia le chiamate ripetute`: quando qualcuno di cui hai rifiutato o perso la chiamata in attesa richiama durante la stessa chiamata, non riprodurre il tono e non mostrare notifiche. Attivata di base.
 - `Nessun suono dei messaggi quando sono attivi il Non disturbare di Windows, un gioco a schermo intero o una presentazione`
 
 Come ti avvisano gli account che non sono sullo schermo si imposta per ciascun account nella finestra Account.
@@ -722,6 +765,13 @@ Questi tasti non si possono cambiare:
 | Messaggio vocale: stop | Messaggi | `Maiusc+Spazio` |
 | Messaggio vocale: più lento | Messaggi | `[` |
 | Messaggio vocale: più veloce | Messaggi | `]` |
+| Messaggio vocale: trascrivi | Messaggi | `X` |
+| Info messaggio | Messaggi | `I` |
+| Salva il file con nome | Messaggi | `Ctrl+S` |
+| Scarica il file | Messaggi | `D` |
+| Rispondi in privato | Messaggi | `P` |
+| Riprova l'invio | Messaggi | `Ctrl+R` |
+| Copia un link | Messaggi | `Ctrl+Maiusc+C` |
 | Modalità selezione sì/no | Messaggi | `Ctrl+Spazio` |
 | Visualizza testo del messaggio | Messaggi | `Maiusc+Invio` |
 | Da Leggi il messaggio più recente a Leggi il decimo messaggio più recente | Conversazione | Da `Alt+Maiusc+1` a `Alt+Maiusc+9`, e `Alt+Maiusc+0` per il decimo |

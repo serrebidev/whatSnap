@@ -10193,346 +10193,346 @@ msgid "{} moved to Ctrl+{}."
 msgstr "{} spostato su Ctrl+{}."
 
 msgid "You have been removed from the call."
-msgstr ""
+msgstr "Sei stato rimosso dalla chiamata."
 
 msgid "Join voice chat"
-msgstr ""
+msgstr "Partecipa alla chat vocale"
 
 msgid "Joining voice chat..."
-msgstr ""
+msgstr "Partecipazione alla chat vocale..."
 
 msgid "Leave voice chat"
-msgstr ""
+msgstr "Lascia la chat vocale"
 
 msgid "Start voice chat"
-msgstr ""
+msgstr "Avvia chat vocale"
 
 msgid "Starting voice chat..."
-msgstr ""
+msgstr "Avvio della chat vocale..."
 
 msgid "Voice chat"
-msgstr ""
+msgstr "Chat vocale"
 
 msgid "Voice chat in {}"
-msgstr ""
+msgstr "Chat vocale in {}"
 
 msgid "Wave to everyone"
-msgstr ""
+msgstr "Saluta tutti"
 
 msgid "Waving to the group..."
-msgstr ""
+msgstr "Saluto al gruppo in corso..."
 
 msgid "{} wants to talk now. Join the conversation!"
-msgstr ""
+msgstr "{} vuole parlare adesso. Partecipa alla conversazione!"
 
 msgid "{} wants you to join the call"
-msgstr ""
+msgstr "{} vuole che partecipi alla chiamata"
 
 msgid "Couldn't wave to the group."
-msgstr ""
+msgstr "Impossibile salutare il gruppo."
 
 msgid "Waved to the group."
-msgstr ""
+msgstr "Hai salutato il gruppo."
 
 msgid "You have been removed from the call by"
-msgstr ""
+msgstr "Sei stato rimosso dalla chiamata da"
 
 msgid "&Transcribe"
-msgstr ""
+msgstr "Trascri&vi"
 
 msgid "API key (leave empty if your server needs none)"
-msgstr ""
+msgstr "Chiave API (lascia vuoto se il tuo server non la richiede)"
 
 msgid "Ask the transcription service for this voice message's text again"
-msgstr ""
+msgstr "Chiedi di nuovo al servizio di trascrizione il testo di questo messaggio vocale"
 
 msgid "Couldn't transcribe the voice message: {}"
-msgstr ""
+msgstr "Impossibile trascrivere il messaggio vocale: {}"
 
 msgid "Enter the language as a two-letter code, like en or de, or leave it empty."
-msgstr ""
+msgstr "Scrivi la lingua come codice di due lettere, per esempio it o en, oppure lascia vuoto."
 
 msgid "Language spoken, as a two-letter code like en or de (leave empty to detect it)"
-msgstr ""
+msgstr "Lingua parlata, come codice di due lettere, per esempio it o en (lascia vuoto per rilevarla)"
 
 msgid "Model"
-msgstr ""
+msgstr "Modello"
 
 msgid "Not a voice message."
-msgstr ""
+msgstr "Non è un messaggio vocale."
 
 msgid "Server address (for example https://api.openai.com/v1)"
-msgstr ""
+msgstr "Indirizzo del server (per esempio https://api.openai.com/v1)"
 
 msgid "Still transcribing this voice message."
-msgstr ""
+msgstr "Trascrizione di questo messaggio vocale ancora in corso."
 
 msgid "The API key is kept in Windows Credential Manager, not in whatSnap's settings file or a settings backup."
-msgstr ""
+msgstr "La chiave API è conservata in Gestione credenziali di Windows, non nel file delle impostazioni di whatSnap né in un backup delle impostazioni."
 
 msgid "The transcription server address must start with https:// or http://."
-msgstr ""
+msgstr "L'indirizzo del server di trascrizione deve iniziare con https:// o http://."
 
 msgid "Transcribe Voice Message"
-msgstr ""
+msgstr "Trascrivi messaggio vocale"
 
 msgid "Transcribe a&gain"
-msgstr ""
+msgstr "Trascri&vi di nuovo"
 
 msgid "Transcribe voice messages with an online speech-to-text service"
-msgstr ""
+msgstr "Trascrivi i messaggi vocali con un servizio di trascrizione online"
 
 msgid "Transcribing voice message..."
-msgstr ""
+msgstr "Trascrizione del messaggio vocale..."
 
 msgid "Transcribing voice messages isn't set up yet. It sends the voice messages you transcribe to an online speech-to-text service of your choice. Set it up in Settings now?"
-msgstr ""
+msgstr "La trascrizione dei messaggi vocali non è ancora configurata. Invia i messaggi vocali che trascrivi a un servizio di trascrizione online scelto da te. Vuoi configurarla adesso nelle Impostazioni?"
 
 msgid "Transcript: {}"
-msgstr ""
+msgstr "Trascrizione: {}"
 
 msgid "Turn this voice message into text"
-msgstr ""
+msgstr "Trasforma questo messaggio vocale in testo"
 
 msgid "Voice Message Transcription"
-msgstr ""
+msgstr "Trascrizione dei messaggi vocali"
 
 msgid "Voice message: transcribe"
-msgstr ""
+msgstr "Messaggio vocale: trascrivi"
 
 msgid "Windows couldn't keep the transcription API key in Credential Manager."
-msgstr ""
+msgstr "Windows non è riuscito a salvare la chiave API della trascrizione in Gestione credenziali."
 
 msgid "Works with any OpenAI-compatible transcription service: OpenAI, Groq, or a speech-to-text server of your own. The voice messages you transcribe are sent to that service, nothing else. Transcribe a voice message from its context menu."
-msgstr ""
+msgstr "Funziona con qualsiasi servizio di trascrizione compatibile con OpenAI: OpenAI, Groq o un tuo server di trascrizione. A quel servizio vengono inviati solo i messaggi vocali che trascrivi, nient'altro. Trascrivi un messaggio vocale dal suo menu contestuale."
 
 msgid "{}. Transcript: {}"
-msgstr ""
+msgstr "{}. Trascrizione: {}"
 
 msgid "Computer sound volume"
-msgstr ""
+msgstr "Volume dell'audio del computer"
 
 msgid "Couldn't record your computer's sound: {}"
-msgstr ""
+msgstr "Impossibile registrare l'audio del computer: {}"
 
 msgid "Microphone volume"
-msgstr ""
+msgstr "Volume del microfono"
 
 msgid "NVDA volume"
-msgstr ""
+msgstr "Volume di NVDA"
 
 msgid "Record Microphone and Computer Sound"
-msgstr ""
+msgstr "Registra microfono e audio del computer"
 
 msgid "Record with computer sound"
-msgstr ""
+msgstr "Registra con l'audio del computer"
 
 msgid "Share computer sound"
-msgstr ""
+msgstr "Condividi l'audio del computer"
 
 msgid "Stop sharing computer sound"
-msgstr ""
+msgstr "Interrompi la condivisione dell'audio del computer"
 
 msgid "Stopped sharing your computer's sound."
-msgstr ""
+msgstr "Condivisione dell'audio del computer interrotta."
 
 msgid "Computer sound to share in calls"
-msgstr ""
+msgstr "Audio del computer da condividere nelle chiamate"
 
 msgid "NVDA isn't running."
-msgstr ""
+msgstr "NVDA non è in esecuzione."
 
 msgid "The others hear what you share while your microphone is on. Share:"
-msgstr ""
+msgstr "Gli altri sentono quello che condividi mentre il microfono è attivo. Condividi:"
 
 msgid "Used by Share computer sound (Ctrl+Shift+C) and when you share your screen. whatSnap's own sound is never shared, so the others don't hear themselves."
-msgstr ""
+msgstr "Usato da Condividi l'audio del computer (Ctrl+Maiusc+C) e quando condividi lo schermo. L'audio di whatSnap non viene mai condiviso, così gli altri non sentono sé stessi."
 
 msgid "Off, Tab from the messages skips it; Enter on a voice message still plays it. Other buttons, such as Download, stay."
-msgstr ""
+msgstr "Se disattivato, Tab dai messaggi lo salta; Invio su un messaggio vocale lo riproduce comunque. Gli altri pulsanti, come Scarica, restano."
 
 msgid "Show the Play voice message button after the messages"
-msgstr ""
+msgstr "Mostra il pulsante Riproduci messaggio vocale dopo i messaggi"
 
 msgid "Copy a link"
-msgstr ""
+msgstr "Copia un link"
 
 msgid "Download the file"
-msgstr ""
+msgstr "Scarica il file"
 
 msgid "Message info"
-msgstr ""
+msgstr "Info messaggio"
 
 msgid "Reply privately"
-msgstr ""
+msgstr "Rispondi in privato"
 
 msgid "Retry sending"
-msgstr ""
+msgstr "Riprova l'invio"
 
 msgid "Save the file as"
-msgstr ""
+msgstr "Salva il file con nome"
 
 msgid "After 1 hour"
-msgstr ""
+msgstr "Dopo 1 ora"
 
 msgid "After 1 minute"
-msgstr ""
+msgstr "Dopo 1 minuto"
 
 msgid "After 15 minutes"
-msgstr ""
+msgstr "Dopo 15 minuti"
 
 msgid "After 8 hours"
-msgstr ""
+msgstr "Dopo 8 ore"
 
 msgid "App Lock"
-msgstr ""
+msgstr "Blocco app"
 
 msgid "App lock"
-msgstr ""
+msgstr "Blocco app"
 
 msgid "App lock couldn't be turned on."
-msgstr ""
+msgstr "Impossibile attivare il blocco app."
 
 msgid "App lock is on. Enter your password to use whatSnap."
-msgstr ""
+msgstr "Il blocco app è attivo. Inserisci la password per usare whatSnap."
 
 msgid "Call Waiting"
-msgstr ""
+msgstr "Chiamata in attesa"
 
 msgid "Call waiting notifications: show a notification when someone calls while you're on a call"
-msgstr ""
+msgstr "Notifiche delle chiamate in attesa: mostra una notifica quando qualcuno ti chiama mentre sei in chiamata"
 
 msgid "Call waiting sound: play the call waiting tone"
-msgstr ""
+msgstr "Suono delle chiamate in attesa: riproduci il tono di chiamata in attesa"
 
 msgid "Call waiting: {}"
-msgstr ""
+msgstr "Chiamata in attesa: {}"
 
 msgid "Calls from {} silenced until this call ends."
-msgstr ""
+msgstr "Chiamate da {} silenziate fino alla fine di questa chiamata."
 
 msgid "Confirm password"
-msgstr ""
+msgstr "Conferma password"
 
 msgid "Current password"
-msgstr ""
+msgstr "Password attuale"
 
 msgid "Empty password. Try again."
-msgstr ""
+msgstr "Password vuota. Riprova."
 
 msgid "Empty password. You will be logged out if your next attempt fails."
-msgstr ""
+msgstr "Password vuota. Se anche il prossimo tentativo non riesce, verrai disconnesso."
 
 msgid "Enable app lock: ask for a password whenever whatSnap opens"
-msgstr ""
+msgstr "Attiva il blocco app: chiedi una password ogni volta che whatSnap si apre"
 
 msgid "Exit"
-msgstr ""
+msgstr "Esci"
 
 msgid "Forgot password?"
-msgstr ""
+msgstr "Password dimenticata?"
 
 msgid "Incorrect password entered too many times. You have been logged out."
-msgstr ""
+msgstr "Password errata inserita troppe volte. Sei stato disconnesso."
 
 msgid "Incorrect password. App lock is still on."
-msgstr ""
+msgstr "Password errata. Il blocco app è ancora attivo."
 
 msgid "Incorrect password. Try again."
-msgstr ""
+msgstr "Password errata. Riprova."
 
 msgid "Incorrect password. You will be logged out if your next attempt fails."
-msgstr ""
+msgstr "Password errata. Se anche il prossimo tentativo non riesce, verrai disconnesso."
 
 msgid "Lock Ap&p"
-msgstr ""
+msgstr "B&locca app"
 
 msgid "Lock Automatically"
-msgstr ""
+msgstr "Blocca automaticamente"
 
 msgid "Lock whatSnap until the app lock password is entered"
-msgstr ""
+msgstr "Blocca whatSnap finché non viene inserita la password del blocco app"
 
 msgid "Log out"
-msgstr ""
+msgstr "Disconnetti"
 
 msgid "Log out and link again from your phone. Your chats on this computer are deleted, and app lock is turned off."
-msgstr ""
+msgstr "Disconnettiti e collega di nuovo whatSnap dal telefono. Le tue chat su questo computer vengono eliminate e il blocco app viene disattivato."
 
 msgid "Log out?"
-msgstr ""
+msgstr "Vuoi disconnetterti?"
 
 msgid "Password"
-msgstr ""
+msgstr "Password"
 
 msgid "Password can only contain letters, numbers and common punctuation."
-msgstr ""
+msgstr "La password può contenere solo lettere, numeri e punteggiatura comune."
 
 msgid "Password must be {}-{} characters."
-msgstr ""
+msgstr "La password deve avere {}-{} caratteri."
 
 msgid "Passwords must match."
-msgstr ""
+msgstr "Le password devono essere uguali."
 
 msgid "Pinned message"
-msgstr ""
+msgstr "Messaggio fissato"
 
 msgid "Pinned messages"
-msgstr ""
+msgstr "Messaggi fissati"
 
 msgid "Show this message in the chat"
-msgstr ""
+msgstr "Mostra questo messaggio nella chat"
 
 msgid "Silence repeated calls: no sound or notification when someone you declined or missed calls again during the same call"
-msgstr ""
+msgstr "Silenzia le chiamate ripetute: nessun suono o notifica quando qualcuno che hai rifiutato o a cui non hai risposto richiama durante la stessa chiamata"
 
 msgid "Silence this caller until this call ends"
-msgstr ""
+msgstr "Silenzia chi chiama fino alla fine di questa chiamata"
 
 msgid "Silence waiting call"
-msgstr ""
+msgstr "Silenzia la chiamata in attesa"
 
 msgid "Silence {} until this call ends"
-msgstr ""
+msgstr "Silenzia {} fino alla fine di questa chiamata"
 
 msgid "Silenced call waiting: {}. {} ends this call and answers it, {} declines it."
-msgstr ""
+msgstr "Chiamata silenziata in attesa: {}. {} chiude questa chiamata e risponde, {} la rifiuta."
 
 msgid "Silenced calls still show in the call window, and missed ones are kept in the Calls tab."
-msgstr ""
+msgstr "Le chiamate silenziate compaiono comunque nella finestra della chiamata, e quelle perse restano nella scheda Chiamate."
 
 msgid "Sound from the call is getting through again."
-msgstr ""
+msgstr "L'audio della chiamata ora arriva di nuovo."
 
 msgid "To turn off App lock, enter your existing password."
-msgstr ""
+msgstr "Per disattivare il blocco app, inserisci la password attuale."
 
 msgid "Turn Off App Lock"
-msgstr ""
+msgstr "Disattiva blocco app"
 
 msgid "Turn On App Lock"
-msgstr ""
+msgstr "Attiva blocco app"
 
 msgid "Unlock"
-msgstr ""
+msgstr "Sblocca"
 
 msgid "Waiting call silenced."
-msgstr ""
+msgstr "Chiamata in attesa silenziata."
 
 msgid "whatSnap Locked"
-msgstr ""
+msgstr "whatSnap bloccato"
 
 msgid "whatSnap will ask for this password when it opens. Notifications don't appear while it's locked. If you forget the password, you have to log out and link again."
-msgstr ""
+msgstr "whatSnap chiederà questa password quando si apre. Le notifiche non compaiono mentre è bloccato. Se dimentichi la password, devi disconnetterti e collegare di nuovo whatSnap."
 
 msgid "{} pinned messages"
-msgstr ""
+msgstr "{} messaggi fissati"
 
 msgid "&Hide channel"
-msgstr ""
+msgstr "&Nascondi canale"
 
 msgid "&Like latest update"
-msgstr ""
+msgstr "&Mi piace all'ultimo aggiornamento"
 
 msgid "Group video call from {}"
 msgstr "Videochiamata di gruppo da {}"
@@ -10547,82 +10547,121 @@ msgid "Group voice call from {} in {}"
 msgstr "Chiamata vocale di gruppo da {} in {}"
 
 msgid "Hidden channels' status updates are listed last"
-msgstr ""
+msgstr "Gli aggiornamenti di stato dei canali nascosti sono elencati per ultimi"
 
 msgid "Like the channel's latest status update"
-msgstr ""
+msgstr "Metti mi piace all'ultimo aggiornamento di stato del canale"
 
 msgid "Ne&w status update..."
-msgstr ""
+msgstr "Nu&ovo aggiornamento di stato..."
 
 msgid "New, hidden"
-msgstr ""
+msgstr "Nuovo, nascosto"
 
 msgid "No views yet"
-msgstr ""
+msgstr "Ancora nessuna visualizzazione"
 
 msgid "Open the channel"
-msgstr ""
+msgstr "Apri il canale"
 
 msgid "Un&hide channel"
-msgstr ""
+msgstr "Mostra di &nuovo il canale"
 
 msgid "Un&like latest update"
-msgstr ""
+msgstr "&Togli mi piace all'ultimo aggiornamento"
 
 msgid "Video call from {}"
 msgstr "Videochiamata da {}"
 
 msgid "View &channel"
-msgstr ""
+msgstr "Vedi &canale"
 
 msgid "Viewed, hidden"
-msgstr ""
+msgstr "Visto, nascosto"
 
 msgid "Voice call from {}"
 msgstr "Chiamata vocale da {}"
 
 msgid "views, newest first: {}"
-msgstr ""
+msgstr "visualizzazioni, dalla più recente: {}"
 
 msgid "{} viewed this status update."
-msgstr ""
+msgstr "{} ha visto questo aggiornamento di stato."
 
 msgid "{}'s status updates hidden."
-msgstr ""
+msgstr "Aggiornamenti di stato di {} nascosti."
 
 msgid "{}'s status updates shown again."
-msgstr ""
+msgstr "Aggiornamenti di stato di {} di nuovo visibili."
+
+msgid "Couldn't reach the transcription server: {}"
+msgstr "Impossibile raggiungere il server di trascrizione: {}"
+
+msgid "Couldn't read the voice message: {}"
+msgstr "Impossibile leggere il messaggio vocale: {}"
+
+msgid "Couldn't start the voice chat: {}"
+msgstr "Impossibile avviare la chat vocale: {}"
+
+msgid "No transcription server is set. Enter one in Settings, Chats."
+msgstr "Nessun server di trascrizione impostato. Inseriscine uno nelle Impostazioni, scheda Chat."
+
+msgid "The transcription server address isn't valid: {}"
+msgstr "L'indirizzo del server di trascrizione non è valido: {}"
+
+msgid "The transcription server refused the API key {}"
+msgstr "Il server di trascrizione ha rifiutato la chiave API {}"
+
+msgid "The transcription server returned HTTP error {}"
+msgstr "Il server di trascrizione ha restituito l'errore HTTP {}"
+
+msgid "The transcription server returned an error {}"
+msgstr "Il server di trascrizione ha restituito un errore {}"
+
+msgid "The transcription server took too long to answer."
+msgstr "Il server di trascrizione ha impiegato troppo tempo a rispondere."
+
+msgid "The transcription server's answer had no transcript in it."
+msgstr "La risposta del server di trascrizione non conteneva nessuna trascrizione."
+
+msgid "The transcription service found no speech in this voice message."
+msgstr "Il servizio di trascrizione non ha trovato parole in questo messaggio vocale."
+
+msgid "View once voice messages can't be transcribed."
+msgstr "I messaggi vocali a visualizzazione singola non si possono trascrivere."
+
+msgid "The request is too large. Try sending less text or fewer items at once."
+msgstr "La richiesta è troppo grande. Prova a inviare meno testo o meno elementi alla volta."
 
 msgid "Open whatSnap to review the update."
-msgstr ""
+msgstr "Apri whatSnap per vedere l'aggiornamento."
 
 msgid "A whatSnap update is available. Install it with DNF now? You may be asked to authenticate."
-msgstr ""
+msgstr "È disponibile un aggiornamento di whatSnap. Vuoi installarlo adesso con DNF? Potrebbe esserti chiesta l'autenticazione."
 
 msgid "Could not check for Linux updates. Check your connection or package manager and try again."
-msgstr ""
+msgstr "Impossibile controllare gli aggiornamenti per Linux. Controlla la connessione o il gestore dei pacchetti e riprova."
 
 msgid "DNF finished. whatSnap will restart automatically to use the updated files."
-msgstr ""
+msgstr "DNF ha finito. whatSnap si riavvierà da solo per usare i file aggiornati."
 
 msgid "No whatSnap update is available."
-msgstr ""
+msgstr "Nessun aggiornamento di whatSnap disponibile."
 
 msgid "The update was canceled or failed. You can retry in your system package manager."
-msgstr ""
+msgstr "L'aggiornamento è stato annullato o non è riuscito. Puoi riprovare dal gestore dei pacchetti del sistema."
 
 msgid "Update this build from the source you installed it from."
-msgstr ""
+msgstr "Aggiorna questa versione da dove l'hai installata."
 
 msgid "whatSnap updates"
-msgstr ""
+msgstr "Aggiornamenti di whatSnap"
 
 msgid "whatSnap {} is available. Open the Linux release page to download the archive?"
-msgstr ""
+msgstr "È disponibile whatSnap {}. Vuoi aprire la pagina della versione per Linux e scaricare l'archivio?"
 
 msgid "Checking for updates..."
-msgstr ""
+msgstr "Controllo degli aggiornamenti..."
 
 msgid "&Send GIF"
 msgstr "&Invia GIF"
@@ -10670,26 +10709,29 @@ msgid "{} GIFs from {}."
 msgstr "{} GIF da {}."
 
 msgid "Screen sharing isn't available on Linux yet."
-msgstr ""
+msgstr "La condivisione dello schermo non è ancora disponibile su Linux."
 
 msgid "Video isn't available on Linux yet."
-msgstr ""
+msgstr "Il video non è ancora disponibile su Linux."
 
 msgid "Video playback isn't available on Linux yet."
-msgstr ""
+msgstr "La riproduzione dei video non è ancora disponibile su Linux."
 
 msgid "The update could not be downloaded, so nothing was installed: {}"
-msgstr ""
+msgstr "Impossibile scaricare l'aggiornamento, quindi non è stato installato niente: {}"
 
 msgid "Could not check for updates. Check your internet connection and try again."
-msgstr ""
+msgstr "Impossibile controllare gli aggiornamenti. Controlla la connessione a Internet e riprova."
 
 msgid "Downloading update..."
-msgstr ""
+msgstr "Scaricamento dell'aggiornamento..."
 
 msgid "The update is installed. whatSnap will restart by itself to use it."
-msgstr ""
+msgstr "L'aggiornamento è installato. whatSnap si riavvierà da solo per usarlo."
 
 msgid "The update was canceled or failed."
-msgstr ""
+msgstr "L'aggiornamento è stato annullato o non è riuscito."
+
+msgid "Couldn't clear the chats of the account used before, so the login was stopped: {}"
+msgstr "Impossibile cancellare le chat dell'account usato prima, quindi l'accesso è stato interrotto: {}"
 
