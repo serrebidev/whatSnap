@@ -701,7 +701,24 @@ func (acc *Account) handlePlaceCall(data []byte) {
 		log.Println("Invalid place_call format:", err)
 		return
 	}
+	var cleanTargets []string
+	var firstTarget types.JID
+	for _, rawTarget := range req.Targets {
+		t := strings.TrimSpace(rawTarget)
+		if t == "" {
+			continue
+		}
+		if pj, perr := types.ParseJID(t); perr == nil && !pj.IsEmpty() && !acc.isOwnJID(pj) {
+			cleanTargets = append(cleanTargets, pj.String())
+			if firstTarget.IsEmpty() {
+				firstTarget = pj
+			}
+		}
+	}
 	target := strings.TrimSpace(req.JID)
+	if target == "" && !firstTarget.IsEmpty() {
+		target = firstTarget.String()
+	}
 	if !strings.Contains(target, "@") {
 		var digits strings.Builder
 		for _, r := range target {
@@ -733,6 +750,18 @@ func (acc *Account) handlePlaceCall(data []byte) {
 	var call *meowcaller.Call
 	if parsedJID.Server == types.GroupServer {
 		call, err = acc.placeGroupChatCall(ctx, parsedJID, req.Video, req.Targets)
+	} else if len(cleanTargets) >= 2 {
+		if len(cleanTargets) > 31 {
+			acc.broadcastEvent("call_failed", map[string]string{
+				"jid":     parsedJID.String(),
+				"message": fmt.Sprintf("WhatsApp group calls allow at most 32 people (%d selected).", len(cleanTargets)),
+			})
+			return
+		}
+		call, err = acc.callClient.GroupCallWithOptions(ctx, cleanTargets, meowcaller.GroupCallOptions{
+			GroupJID: "",
+			Video:    req.Video,
+		})
 	} else if req.Video {
 		call, err = acc.callClient.CallWithOptions(ctx, parsedJID.String(), meowcaller.CallOptions{Video: true})
 	} else {
@@ -765,6 +794,8 @@ func (acc *Account) handlePlaceCall(data []byte) {
 	chatJID := call.Peer()
 	_, isGroupCall := call.GroupState()
 	if parsedJID.Server == types.GroupServer && isGroupCall {
+		chatJID = parsedJID
+	} else if chatJID.IsEmpty() {
 		chatJID = parsedJID
 	}
 	acc.trackLiveCall(call.ID(), chatJID, acc.ownCallCreator(), false, req.Video, isGroupCall)

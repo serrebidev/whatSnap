@@ -228,6 +228,13 @@ pub const ACTIONS: &[ActionDef] = &[
 	ActionDef { id: "call_mute", menu_id: Some(MENU_ID_CALL_MUTE), tab: 5, label: "Toggle &Mute", default: "Ctrl+M" },
 	ActionDef { id: "call_end", menu_id: Some(MENU_ID_CALL_END), tab: 5, label: "&End Call", default: "Ctrl+W" },
 	ActionDef {
+		id: "group_calls",
+		menu_id: Some(MENU_ID_GROUP_CALLS_BY_CONTACT),
+		tab: 5,
+		label: "&Group Repeated Calls",
+		default: "Alt+Shift+G",
+	},
+	ActionDef {
 		id: "focus_message_field",
 		menu_id: Some(MENU_ID_FOCUS_MESSAGE_FIELD),
 		tab: 3,

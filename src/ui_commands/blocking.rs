@@ -252,6 +252,11 @@ pub(crate) fn blocklist_received(state: &Rc<RefCell<AppState>>, parts: &Rc<Windo
 		d.video_call_btn.show(crate::ui_commands::calls::can_video_call(&s, jid));
 		d.info_panel.layout();
 	}
+	let on_calls_tab = s.active_tab == 6;
+	drop(s);
+	if on_calls_tab {
+		crate::ui::message_display::apply_chat_filter(&mut state.borrow_mut(), parts);
+	}
 }
 
 pub(crate) fn block_result(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>, data: &serde_json::Value) {

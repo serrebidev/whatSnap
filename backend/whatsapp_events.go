@@ -1596,6 +1596,7 @@ func (acc *Account) eventHandler(evt interface{}) (handled bool) {
 			if v.Data.GetSyncType() == waHistorySync.HistorySync_FULL && v.Data.GetProgress() >= 100 {
 				acc.scheduleHistorySyncCheckpoint()
 			}
+			acc.broadcastEvent("call_logs_changed", nil)
 		}()
 
 	case *events.Message:

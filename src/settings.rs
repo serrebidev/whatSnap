@@ -122,6 +122,9 @@ pub struct Settings {
 	pub call_stereo: bool,
 	/// Show frequent contacts section in the Calls tab.
 	pub show_frequent_calls: bool,
+	/// When the Calls tab was last open, in Unix seconds: calls missed after it
+	/// are counted next to its name. 0 until the first call log arrives.
+	pub calls_seen_until: i64,
 	pub chat_notifications: std::collections::HashMap<String, whatsnap::ChatNotify>,
 	/// Unlock locked chats with Windows Hello (fingerprint, face or PIN)
 	/// instead of asking for the secret code each time. Only this computer
@@ -183,16 +186,16 @@ pub const DEFAULT_TRANSCRIPTION_MODEL: &str = "whisper-1";
 pub const TAB_NAMES: [&str; 7] =
 	["Chats", "Status", "Starred Messages", "Archived Chats", "Communities", "Channels", "Calls"];
 
-pub const NAV_UNREAD_TABS: [usize; 2] = [0, 3];
+pub const NAV_UNREAD_TABS: [usize; 3] = [0, 3, 6];
 
 /// The text a tab shows in the navigation list. Chats (tab id 0) and Archived
-/// Chats (3) carry how many of their chats are unread, so a screen reader
-/// reading the list or the Alt+N shortcut hears "Chats: 5 unread"; every other
-/// tab is just its name.
+/// Chats (3) carry how many of their chats are unread, and Calls (6) carries how
+/// many calls were missed since it was last open; every other tab is just its name.
 pub fn nav_tab_label(tab: usize, unread_chats: usize) -> String {
 	let tab_name = crate::i18n::tr(TAB_NAMES[tab]);
 	if unread_chats > 0 && NAV_UNREAD_TABS.contains(&tab) {
-		format!("{}: {} {}", tab_name, unread_chats, crate::i18n::tr("unread"))
+		let kind = if tab == 6 { crate::i18n::tr("missed") } else { crate::i18n::tr("unread") };
+		format!("{tab_name}: {unread_chats} {kind}")
 	} else {
 		tab_name.to_string()
 	}
@@ -272,6 +275,7 @@ impl Default for Settings {
 			call_raw_audio: false,
 			call_stereo: false,
 			show_frequent_calls: true,
+			calls_seen_until: 0,
 			chat_notifications: std::collections::HashMap::new(),
 			chat_lock_hello: false,
 			chat_lock_hello_offered: false,
@@ -706,7 +710,8 @@ mod tests {
 		assert_eq!(nav_tab_label(0, 1), "Chats: 1 unread");
 		assert_eq!(nav_tab_label(0, 5), "Chats: 5 unread");
 		assert_eq!(nav_tab_label(1, 5), "Status");
-		assert_eq!(nav_tab_label(6, 5), "Calls");
+		assert_eq!(nav_tab_label(6, 0), "Calls");
+		assert_eq!(nav_tab_label(6, 5), "Calls: 5 missed");
 		assert_eq!(nav_tab_label(3, 0), "Archived Chats");
 		assert_eq!(nav_tab_label(3, 2), "Archived Chats: 2 unread");
 	}

@@ -4,6 +4,7 @@ pub mod album_items;
 pub mod attach_contact;
 pub mod attachment_dialog;
 pub mod blocked_contacts;
+pub mod calls_dialogs;
 pub mod channel_admin;
 pub mod channel_countries;
 pub mod channel_directory;

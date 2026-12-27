@@ -10735,3 +10735,560 @@ msgstr "L'aggiornamento è stato annullato o non è riuscito."
 msgid "Couldn't clear the chats of the account used before, so the login was stopped: {}"
 msgstr "Impossibile cancellare le chat dell'account usato prima, quindi l'accesso è stato interrotto: {}"
 
+msgid "&Add to contacts..."
+msgstr ""
+
+msgid "&Copy and join call link"
+msgstr ""
+
+msgid "&Copy to clipboard"
+msgstr ""
+
+msgid "&Delete this call\tDel"
+msgstr ""
+
+msgid "&Dial a Number..."
+msgstr ""
+
+msgid "&Group Calls by Contact"
+msgstr ""
+
+msgid "&Join call link..."
+msgstr ""
+
+msgid "&Join ongoing call"
+msgstr ""
+
+msgid "&New Call..."
+msgstr ""
+
+msgid "&Participant actions..."
+msgstr ""
+
+msgid "&Select calls"
+msgstr ""
+
+msgid "&Video call again"
+msgstr ""
+
+msgid "&Video call {}"
+msgstr ""
+
+msgid "&Voice call again"
+msgstr ""
+
+msgid "1 contact selected"
+msgstr ""
+
+msgid "1 selected"
+msgstr ""
+
+msgid "Add Favorite"
+msgstr ""
+
+msgid "Add to c&ontacts..."
+msgstr ""
+
+msgid "Add to favorites"
+msgstr ""
+
+msgid "Add {} to contacts — press Enter to save"
+msgstr ""
+
+msgid "Add {} to favorites"
+msgstr ""
+
+msgid "Add, remove, or reorder favorite contacts"
+msgstr ""
+
+msgid "Add..."
+msgstr ""
+
+msgid "All calls selected. {} total."
+msgstr ""
+
+msgid "Call a number"
+msgstr ""
+
+msgid "Call back {}"
+msgstr ""
+
+msgid "Call details for {}"
+msgstr ""
+
+msgid "Call history"
+msgstr ""
+
+msgid "Call history with {} ({})"
+msgstr ""
+
+msgid "Call in progress"
+msgstr ""
+
+msgid "Call link copied."
+msgstr ""
+
+msgid "Call link: {}"
+msgstr ""
+
+msgid "Call links, favorites, select calls and clear call log"
+msgstr ""
+
+msgid "Calls grouped by contact."
+msgstr ""
+
+msgid "Cancel &selection"
+msgstr ""
+
+msgid "Cancel selection"
+msgstr ""
+
+msgid "Chats — {}"
+msgstr ""
+
+msgid "Check number on WhatsApp"
+msgstr ""
+
+msgid "Checking WhatsApp..."
+msgstr ""
+
+msgid "Choose a contact or group to add:"
+msgstr ""
+
+msgid "Clear all"
+msgstr ""
+
+msgid "Contacts and groups"
+msgstr ""
+
+msgid "Cop&y row\tCtrl+C"
+msgstr ""
+
+msgid "Copied."
+msgstr ""
+
+msgid "Copy phone &number"
+msgstr ""
+
+msgid "Copy this contact's phone number to the clipboard"
+msgstr ""
+
+msgid "Copy to clipboard"
+msgstr ""
+
+msgid "Couldn't copy link."
+msgstr ""
+
+msgid "Create &call link..."
+msgstr ""
+
+msgid "Delete Calls"
+msgstr ""
+
+msgid "Delete Selected Calls"
+msgstr ""
+
+msgid "Delete all"
+msgstr ""
+
+msgid "Delete all selected call entries (Delete)"
+msgstr ""
+
+msgid "Delete all {} calls in this group? To delete just one call, press Tab to open Call history."
+msgstr ""
+
+msgid "Delete all {} calls with {}? To delete just one call, press Tab to open Call history."
+msgstr ""
+
+msgid "Delete selected"
+msgstr ""
+
+msgid "Delete selected calls"
+msgstr ""
+
+msgid "Delete {} selected calls from your call log?"
+msgstr ""
+
+msgid "Dial a number..."
+msgstr ""
+
+msgid "Didn't join ({})"
+msgstr ""
+
+msgid "Enter a phone number first."
+msgstr ""
+
+msgid "Enter a phone number to check on WhatsApp, call, or message"
+msgstr ""
+
+msgid "Enter a valid phone number first."
+msgstr ""
+
+msgid "Every call by time. Press to group calls by contact"
+msgstr ""
+
+msgid "Every call listed by time."
+msgstr ""
+
+msgid "Exit call selection mode (Escape)"
+msgstr ""
+
+msgid "Favorite"
+msgstr ""
+
+msgid "Favorite contacts"
+msgstr ""
+
+msgid "Favorite contacts and groups appear at the top of Calls and Chats."
+msgstr ""
+
+msgid "Favorited"
+msgstr ""
+
+msgid "Favorites updated."
+msgstr ""
+
+msgid "Filter calls"
+msgstr ""
+
+msgid "Filter chats"
+msgstr ""
+
+msgid "Filter:"
+msgstr ""
+
+msgid "Going on now · 1 person"
+msgstr ""
+
+msgid "Going on now · {} people"
+msgstr ""
+
+msgid "Group call"
+msgstr ""
+
+msgid "Group calls by contact"
+msgstr ""
+
+msgid "Grouped"
+msgstr ""
+
+msgid "Grouped by contact. Press to list every call by time"
+msgstr ""
+
+msgid "Groups can't be mixed with individual contacts. Uncheck existing selections first."
+msgstr ""
+
+msgid "In progress"
+msgstr ""
+
+msgid "Join"
+msgstr ""
+
+msgid "Join a call from a link"
+msgstr ""
+
+msgid "Join this call link now? (The link was copied to your clipboard.)"
+msgstr ""
+
+msgid "Join {}"
+msgstr ""
+
+msgid "Joined ({})"
+msgstr ""
+
+msgid "Make a shareable call link"
+msgstr ""
+
+msgid "Manage &favorites..."
+msgstr ""
+
+msgid "Manage Favorites"
+msgstr ""
+
+msgid "Message {}"
+msgstr ""
+
+msgid "More call options"
+msgstr ""
+
+msgid "More..."
+msgstr ""
+
+msgid "Move down"
+msgstr ""
+
+msgid "Move up"
+msgstr ""
+
+msgid "Moved {} down"
+msgstr ""
+
+msgid "Moved {} up"
+msgstr ""
+
+msgid "New Call"
+msgstr ""
+
+msgid "New call"
+msgstr ""
+
+msgid "New call link..."
+msgstr ""
+
+msgid "No matching calls found"
+msgstr ""
+
+msgid "No matching contact or phone number to call."
+msgstr ""
+
+msgid "No matching contacts or groups"
+msgstr ""
+
+msgid "No more contacts to add."
+msgstr ""
+
+msgid "No recent calls with {}."
+msgstr ""
+
+msgid "None selected"
+msgstr ""
+
+msgid "Number: {}"
+msgstr ""
+
+msgid "On WhatsApp: {}"
+msgstr ""
+
+msgid "Ongoing call"
+msgstr ""
+
+msgid "Ongoing call info"
+msgstr ""
+
+msgid "Ongoing call · 1 participant connected"
+msgstr ""
+
+msgid "Ongoing call · {} participants connected"
+msgstr ""
+
+msgid "Ongoing call — press Join to enter"
+msgstr ""
+
+msgid "Only call history rows can be deleted here."
+msgstr ""
+
+msgid "Only call history rows can be selected here."
+msgstr ""
+
+msgid "Open chat"
+msgstr ""
+
+msgid "Phone number"
+msgstr ""
+
+msgid "Phone number {} copied."
+msgstr ""
+
+msgid "Phone: {} — press Enter or Ctrl+C to copy"
+msgstr ""
+
+msgid "Pin or unpin this contact in Favorites"
+msgstr ""
+
+msgid "Press Space on a call row to select or unselect it, Delete to remove selected calls, or Escape to cancel."
+msgstr ""
+
+msgid "Remove only this call entry from your call history"
+msgstr ""
+
+msgid "Remove {} from favorites"
+msgstr ""
+
+msgid "Return"
+msgstr ""
+
+msgid "Return to call"
+msgstr ""
+
+msgid "Run this action"
+msgstr ""
+
+msgid "Save this phone number as a contact"
+msgstr ""
+
+msgid "Saving favorites..."
+msgstr ""
+
+msgid "Search contacts or groups"
+msgstr ""
+
+msgid "Select all visible calls"
+msgstr ""
+
+msgid "Select calls ({} selected)"
+msgstr ""
+
+msgid "Select calls mode on. Press Space on a call row to select or unselect it."
+msgstr ""
+
+msgid "Select multiple call history rows"
+msgstr ""
+
+msgid "Select multiple call history rows to delete them together"
+msgstr ""
+
+msgid "Select one or more calls first."
+msgstr ""
+
+msgid "Select one or more contacts first."
+msgstr ""
+
+msgid "Select or unselect all visible call rows"
+msgstr ""
+
+msgid "Selected"
+msgstr ""
+
+msgid "Selected. {} selected."
+msgstr ""
+
+msgid "Selection cancelled."
+msgstr ""
+
+msgid "Selection cleared."
+msgstr ""
+
+msgid "Start a 1-on-1 or group call"
+msgstr ""
+
+msgid "Start a 1-on-1 or multi-contact group call"
+msgstr ""
+
+msgid "Started by {}"
+msgstr ""
+
+msgid "Starting group call with {}"
+msgstr ""
+
+msgid "Switch between one row per contact and chronological call entries"
+msgstr ""
+
+msgid "This phone number isn't on WhatsApp."
+msgstr ""
+
+msgid "Timeline"
+msgstr ""
+
+msgid "Toggle between grouped by contact and chronological call list"
+msgstr ""
+
+msgid "Type digits or use the keypad below."
+msgstr ""
+
+msgid "Unselected. {} selected."
+msgstr ""
+
+msgid "Use C&hronological Call List"
+msgstr ""
+
+msgid "You can select at most 31 participants."
+msgstr ""
+
+msgid "missed"
+msgstr ""
+
+msgid "{} added."
+msgstr ""
+
+msgid "{} calls"
+msgstr ""
+
+msgid "{} calls deleted."
+msgstr ""
+
+msgid "{} contacts selected"
+msgstr ""
+
+msgid "{} missed"
+msgstr ""
+
+msgid "{} missed, {} total"
+msgstr ""
+
+msgid "{} removed from favorites list."
+msgstr ""
+
+msgid "{} selected"
+msgstr ""
+
+msgid "{} — Didn't join"
+msgstr ""
+
+msgid "{} — Joined"
+msgstr ""
+
+msgid "{} — selection mode ({} selected)"
+msgstr ""
+
+msgid "{}, 1 item."
+msgstr ""
+
+msgid "{}, no matching calls."
+msgstr ""
+
+msgid "{}, {} items."
+msgstr ""
+
+msgid "{}: no chats."
+msgstr ""
+
+msgid "Hide call history for {}"
+msgstr ""
+
+msgid "Show call history"
+msgstr ""
+
+msgid "Show call history for {} ({})"
+msgstr ""
+
+msgid "Type the number, or click the keypad below."
+msgstr ""
+
+msgid "&Group Repeated Calls"
+msgstr ""
+
+msgid "Every call on its own row."
+msgstr ""
+
+msgid "Every call on its own row. Press to group repeated calls"
+msgstr ""
+
+msgid "Group repeated calls"
+msgstr ""
+
+msgid "Repeated calls grouped."
+msgstr ""
+
+msgid "Repeated calls grouped. Press to show every call on its own row"
+msgstr ""
+
+msgid "Show Every Call on Its O&wn Row"
+msgstr ""
+
+msgid "Show calls from the same person right after one another in one row, or each on its own"
+msgstr ""
+
+msgid "Ungrouped"
+msgstr ""
+
+msgid "Calls are now shown separately."
+msgstr ""
+
+msgid "Repeated calls are now grouped."
+msgstr ""
+
+msgid "Sho&w Calls Separately"
+msgstr ""
+
+msgid "Show calls separately"
+msgstr ""

@@ -11,20 +11,36 @@ pub struct ConversationsPanelParts {
 	pub search_field: TextCtrl,
 	pub chat_filter_label: StaticText,
 	pub chat_filter_combo: ComboBox,
+	pub calls_filter_label: StaticText,
+	pub calls_filter_combo: ComboBox,
+	pub calls_view_btn: Button,
 	pub new_conv_btn: Button,
 	pub locked_chats_btn: Button,
 	pub post_media_status_btn: Button,
 	pub status_privacy_btn: Button,
-	/// The Calls tab's own buttons for call links, as WA Web has at the top
-	/// of its calls list (also under the menu bar's Calls menu).
-	pub create_call_link_btn: Button,
-	pub join_call_link_btn: Button,
+	/// The Calls tab's toolbar buttons (`New call`, `More...`)
+	/// and multi-select bar.
+	pub calls_new_call_btn: Button,
+	pub calls_more_btn: Button,
+	pub calls_select_panel: Panel,
+	pub calls_select_count_label: StaticText,
+	pub calls_select_all_btn: Button,
+	pub calls_select_delete_btn: Button,
+	pub calls_select_cancel_btn: Button,
 
 	pub conversations_label: StaticText,
 	pub conversations_list: ListBox,
 	pub calls_btn_panel: Panel,
+	pub calls_header_panel: Panel,
+	pub calls_title_label: StaticText,
+	pub calls_subtitle_label: StaticText,
 	pub calls_call_btn: Button,
 	pub calls_video_btn: Button,
+	pub calls_msg_btn: Button,
+	pub calls_fav_btn: Button,
+	/// Opens and closes `calls_details_list`.
+	pub calls_history_btn: Button,
+	pub calls_details_list: ListBox,
 
 	pub incoming_call_banner: Panel,
 	pub incoming_call_banner_label: StaticText,
@@ -377,55 +393,94 @@ fn paint_composer(conversation: &Panel, parts: ComposerParts, bar: Colour) {
 	});
 }
 
-fn paint_calls_page(page: &Panel) {
-	let page_c = *page;
-	page.set_background_style(BackgroundStyle::Paint);
-	page.on_paint(move |_| {
-		let dc = AutoBufferedPaintDC::new(&page_c);
-		let size = page_c.get_client_size();
-		let background = page_c.get_background_color();
-		dc.set_brush(background, BrushStyle::Solid);
-		dc.set_pen(background, 1, PenStyle::Solid);
+thread_local! {
+	static CALLS_HEADER_JID: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+pub(crate) fn set_calls_header_jid(header_panel: &Panel, jid: &str) {
+	let changed = CALLS_HEADER_JID.with(|cell| {
+		let mut s = cell.borrow_mut();
+		if *s == jid {
+			return false;
+		}
+		s.clear();
+		s.push_str(jid);
+		true
+	});
+	if changed {
+		header_panel.refresh(false, None);
+	}
+}
+
+fn paint_calls_header(card: &Panel) {
+	let card_c = *card;
+	crate::ui::avatars::on_change(move || card_c.refresh(false, None));
+	card.set_background_style(BackgroundStyle::Paint);
+	card.on_paint(move |_| {
+		let dc = AutoBufferedPaintDC::new(&card_c);
+		let size = card_c.get_client_size();
+		let outer_bg =
+			if theme::use_custom_colours() { theme::Palette::PANEL_BG() } else { card_c.get_background_color() };
+		dc.set_brush(outer_bg, BrushStyle::Solid);
+		dc.set_pen(outer_bg, 1, PenStyle::Solid);
 		dc.draw_rectangle(0, 0, size.width, size.height);
+
 		let custom = theme::use_custom_colours();
-		let ink = |c: Colour| if custom { c } else { page_c.get_foreground_color() };
-		let line = page_c.get_char_height();
-		let buttons_top = size.height / 2 - line * 2 + line * 7 / 2;
-		let mut y = buttons_top - line * 7;
-		let r = line * 3 / 2;
-		let cx = size.width / 2;
-		let circle = ink(theme::Palette::ACCENT());
+		if custom && size.width > 12 && size.height > 12 {
+			dc.set_brush(theme::Palette::CONTENT_BG(), BrushStyle::Solid);
+			dc.set_pen(theme::Palette::DIVIDER_SOFT(), 1, PenStyle::Solid);
+			dc.draw_rounded_rectangle(0, 0, size.width, size.height, 10.0);
+		}
+
+		let side = 64i32.min((size.height - 16).max(36));
+		let x = 16;
+		let y = (size.height - side) / 2;
+		let jid = CALLS_HEADER_JID.with(|cell| cell.borrow().clone());
+		let photo = (!jid.is_empty())
+			.then(|| crate::ui::avatars::path_of(&jid))
+			.flatten()
+			.and_then(|path| crate::ui::owner_draw::round_picture(&path, side as u32));
+		if let Some(bitmap) = photo {
+			dc.draw_bitmap(&bitmap, x, y, true);
+			return;
+		}
+
+		let circle = if !custom {
+			card_c.get_foreground_color()
+		} else if jid.is_empty() {
+			theme::Palette::ACCENT()
+		} else {
+			theme::Palette::AVATAR_BG()
+		};
 		dc.set_brush(circle, BrushStyle::Solid);
 		dc.set_pen(circle, 1, PenStyle::Solid);
-		dc.draw_circle(cx, y + r, r);
+		dc.draw_circle(x + side / 2, y + side / 2, side / 2);
 		dc.set_background_mode(BackgroundMode::Transparent);
 		if let Some(font) = crate::ui::message_art::icon_face().and_then(|face| {
 			Font::builder().with_point_size(theme::Fonts::heading().get_point_size() + 2).with_face_name(face).build()
 		}) {
 			dc.set_font(&font);
-			dc.set_text_foreground(if custom { theme::Palette::ACCENT_TEXT() } else { background });
-			let g = "\u{E717}";
-			let (w, h) = dc.get_text_extent(g);
-			dc.draw_text(g, cx - w / 2, y + r - h / 2);
-		}
-		y += r * 2 + line;
-		for (text, font, colour) in [
-			(crate::i18n::tr("Calls"), theme::Fonts::heading(), theme::Palette::TEXT_PRIMARY()),
-			(
-				crate::i18n::tr("Pick someone on the left, then call them."),
-				theme::Fonts::body(),
-				theme::Palette::TEXT_MUTED(),
-			),
-		] {
-			dc.set_font(&font);
-			dc.set_text_foreground(ink(colour));
-			let (w, h) = dc.get_text_extent(text);
-			dc.draw_text(text, cx - w / 2, y);
-			y += h + 6;
+			let ink = if !custom {
+				outer_bg
+			} else if jid.is_empty() {
+				theme::Palette::ACCENT_TEXT()
+			} else {
+				Colour::rgb(0xFF, 0xFF, 0xFF)
+			};
+			dc.set_text_foreground(ink);
+			let glyph = if jid.is_empty() {
+				"\u{E717}"
+			} else if jid.ends_with("@g.us") {
+				"\u{E716}"
+			} else {
+				"\u{E77B}"
+			};
+			let (w, h) = dc.get_text_extent(glyph);
+			dc.draw_text(glyph, x + side / 2 - w / 2, y + side / 2 - h / 2);
 		}
 	});
-	page.on_size(move |event| {
-		page_c.refresh(true, None);
+	card.on_size(move |event| {
+		card_c.refresh(true, None);
 		event.skip(true);
 	});
 }
@@ -645,6 +700,7 @@ pub fn build_conversations_panel(parent: &impl WxWidget) -> ConversationsPanelPa
 
 	let search_field =
 		TextCtrl::builder(&panel).with_style(crate::ui::dialog_look::field_style(TextCtrlStyle::Default)).build();
+	search_field.set_name(crate::i18n::tr("Search or start a new chat"));
 	crate::ui::dialog_look::add_field(&left_sizer, &search_field, crate::ui::dialog_look::Field::Search, 0);
 
 	let chat_filter_label = StaticText::builder(&panel).with_label(crate::i18n::tr("Filters")).build();
@@ -654,6 +710,7 @@ pub fn build_conversations_panel(parent: &impl WxWidget) -> ConversationsPanelPa
 		crate::ui::message_display::BUILT_IN_CHAT_FILTERS.iter().map(|s| crate::i18n::tr(s)).collect();
 	let chat_filter_combo =
 		ComboBox::builder(&panel).with_string_choices(&chat_filter_labels).with_style(ComboBoxStyle::ReadOnly).build();
+	chat_filter_combo.set_name(crate::i18n::tr("Filter chats"));
 	chat_filter_combo.set_font(&theme::Fonts::body());
 	chat_filter_combo.set_selection(0);
 	left_sizer.add(&chat_filter_combo, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 10);
@@ -690,59 +747,204 @@ pub fn build_conversations_panel(parent: &impl WxWidget) -> ConversationsPanelPa
 	);
 	status_privacy_btn.show(false);
 
-	let call_link_sizer = BoxSizer::builder(Orientation::Horizontal).build();
-	let create_call_link_btn = Button::builder(&panel).with_label(crate::i18n::tr("Create call link")).build();
-	call_link_sizer.add(&create_call_link_btn, 1, SizerFlag::Right, 5);
-	let join_call_link_btn = Button::builder(&panel).with_label(crate::i18n::tr("Join call link")).build();
-	call_link_sizer.add(&join_call_link_btn, 1, SizerFlag::empty(), 0);
+	let calls_toolbar_sizer = BoxSizer::builder(Orientation::Horizontal).build();
+	let calls_new_call_btn = Button::builder(&panel).with_label(crate::i18n::tr("New call")).build();
+	theme::style_primary_button(&calls_new_call_btn);
+	calls_new_call_btn.set_name(crate::i18n::tr("New call"));
+	calls_new_call_btn.set_tooltip(crate::i18n::tr("Start a 1-on-1 or group call"));
+	calls_toolbar_sizer.add(&calls_new_call_btn, 1, SizerFlag::Right, 6);
+
+	let calls_more_btn = Button::builder(&panel).with_label(crate::i18n::tr("More...")).build();
+	calls_more_btn.set_font(&theme::Fonts::body());
+	calls_more_btn.set_name(crate::i18n::tr("More call options"));
+	calls_more_btn.set_tooltip(crate::i18n::tr("Call links, favorites, select calls and clear call log"));
+	calls_toolbar_sizer.add(&calls_more_btn, 0, SizerFlag::empty(), 0);
+
 	left_sizer.add_sizer(
-		&call_link_sizer,
+		&calls_toolbar_sizer,
 		0,
-		SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+		SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top | SizerFlag::Bottom,
 		10,
 	);
-	create_call_link_btn.show(false);
-	join_call_link_btn.show(false);
+	calls_new_call_btn.show(false);
+	calls_more_btn.show(false);
+
+	let calls_select_panel = Panel::builder(&panel).build();
+	theme::style_sidebar(&calls_select_panel);
+	let select_calls_outer = BoxSizer::builder(Orientation::Vertical).build();
+	let select_calls_top = BoxSizer::builder(Orientation::Horizontal).build();
+	let calls_select_count_label =
+		StaticText::builder(&calls_select_panel).with_label(crate::i18n::tr("0 selected")).build();
+	calls_select_count_label.set_font(&theme::Fonts::body_strong());
+	select_calls_top.add(&calls_select_count_label, 1, SizerFlag::AlignCenterVertical | SizerFlag::Left, 6);
+	let calls_select_cancel_btn = Button::builder(&calls_select_panel).with_label(crate::i18n::tr("Cancel")).build();
+	calls_select_cancel_btn.set_font(&theme::Fonts::body());
+	calls_select_cancel_btn.set_name(crate::i18n::tr("Cancel selection"));
+	calls_select_cancel_btn.set_tooltip(crate::i18n::tr("Exit call selection mode (Escape)"));
+	select_calls_top.add(&calls_select_cancel_btn, 0, SizerFlag::Right | SizerFlag::AlignCenterVertical, 4);
+	select_calls_outer.add_sizer(&select_calls_top, 0, SizerFlag::Expand | SizerFlag::Top, 4);
+
+	let select_calls_actions = BoxSizer::builder(Orientation::Horizontal).build();
+	let calls_select_all_btn = Button::builder(&calls_select_panel).with_label(crate::i18n::tr("Select all")).build();
+	calls_select_all_btn.set_font(&theme::Fonts::body());
+	calls_select_all_btn.set_name(crate::i18n::tr("Select all visible calls"));
+	calls_select_all_btn.set_tooltip(crate::i18n::tr("Select or unselect all visible call rows"));
+	select_calls_actions.add(&calls_select_all_btn, 1, SizerFlag::Left | SizerFlag::Right, 4);
+	let calls_select_delete_btn =
+		Button::builder(&calls_select_panel).with_label(crate::i18n::tr("Delete selected")).build();
+	calls_select_delete_btn.set_font(&theme::Fonts::body());
+	calls_select_delete_btn.set_name(crate::i18n::tr("Delete selected calls"));
+	calls_select_delete_btn.set_tooltip(crate::i18n::tr("Delete all selected call entries (Delete)"));
+	select_calls_actions.add(&calls_select_delete_btn, 1, SizerFlag::Right, 4);
+	select_calls_outer.add_sizer(&select_calls_actions, 0, SizerFlag::Expand | SizerFlag::Top | SizerFlag::Bottom, 4);
+	calls_select_panel.set_sizer(select_calls_outer, true);
+	left_sizer.add(
+		&calls_select_panel,
+		0,
+		SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+		8,
+	);
+	calls_select_panel.show(false);
 
 	let list_divider = StaticLine::builder(&panel).build();
 	theme::style_divider(&list_divider);
 	left_sizer.add(&list_divider, 0, SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right, 10);
 
+	// Dedicated Calls filter bar right above the list heading so long filter
+	// names and counts never crowd the heading or get clipped at narrow widths.
+	let calls_filter_label = StaticText::builder(&panel).with_label(crate::i18n::tr("Filter:")).build();
+	theme::style_muted_label(&calls_filter_label);
+	let calls_filter_labels: Vec<&str> = crate::CallFilter::ALL.iter().map(|f| crate::i18n::tr(f.label())).collect();
+	let calls_filter_combo =
+		ComboBox::builder(&panel).with_string_choices(&calls_filter_labels).with_style(ComboBoxStyle::ReadOnly).build();
+	calls_filter_combo.set_name(crate::i18n::tr("Filter calls"));
+	calls_filter_combo.set_font(&theme::Fonts::body());
+	calls_filter_combo.set_selection(0);
+	calls_filter_combo.set_tooltip(crate::i18n::tr("Filter calls"));
+	calls_filter_label.show(false);
+	calls_filter_combo.show(false);
+	let calls_filter_row = BoxSizer::builder(Orientation::Horizontal).build();
+	calls_filter_row.add(&calls_filter_label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, 6);
+	calls_filter_row.add(&calls_filter_combo, 1, SizerFlag::AlignCenterVertical, 0);
+	left_sizer.add_sizer(
+		&calls_filter_row,
+		0,
+		SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top,
+		10,
+	);
+
 	let conversations_label = StaticText::builder(&panel).with_label(crate::i18n::tr("Chats")).build();
 	theme::style_heading(&conversations_label);
-	left_sizer.add(&conversations_label, 0, SizerFlag::Left | SizerFlag::Top, 10);
+	conversations_label.set_min_size(Size::new(1, -1));
+	let calls_view_btn = Button::builder(&panel).with_label(crate::i18n::tr("Show calls separately")).build();
+	calls_view_btn.set_font(&theme::Fonts::label());
+	calls_view_btn.set_name(crate::i18n::tr("Show calls separately"));
+	calls_view_btn.set_tooltip(crate::i18n::tr("Show calls separately"));
+	calls_view_btn.show(false);
+	let list_header_row = BoxSizer::builder(Orientation::Horizontal).build();
+	list_header_row.add(&conversations_label, 1, SizerFlag::AlignCenterVertical | SizerFlag::Right, 8);
+	list_header_row.add(&calls_view_btn, 0, SizerFlag::AlignCenterVertical, 0);
+	left_sizer.add_sizer(
+		&list_header_row,
+		0,
+		SizerFlag::Expand | SizerFlag::Left | SizerFlag::Right | SizerFlag::Top,
+		10,
+	);
 
 	// Owner-drawn so its rows can show pictures and icons; a screen reader
 	// still reads each row's text, as before (see ui::chat_rows).
 	let conversations_list =
 		ListBox::builder(&panel).with_style(ListBoxStyle::from_bits_retain(crate::ui::chat_rows::OWNER_DRAW)).build();
 	crate::ui::type_ahead::attach(conversations_list);
+	conversations_list.set_name(crate::i18n::tr("Chats"));
 	conversations_list.set_font(&theme::Fonts::body());
 	skip_best_size(&conversations_list);
 	left_sizer.add(&conversations_list, 1, SizerFlag::Expand | SizerFlag::All, 10);
 
 	let calls_btn_panel = Panel::builder(&panel).build();
-	if theme::use_custom_colours() {
-		calls_btn_panel.set_background_color(theme::Palette::PANEL_BG());
-	}
+	theme::style_sidebar(&calls_btn_panel);
 	let calls_page = BoxSizer::builder(Orientation::Vertical).build();
-	calls_page.add_stretch_spacer(1);
-	calls_page.add_spacer(calls_btn_panel.get_char_height() * 7);
+
+	let calls_header_panel = Panel::builder(&calls_btn_panel).build();
+	theme::style_content(&calls_header_panel);
+	// Nothing in it takes the focus, so Tab would stop on the bare panel.
+	calls_header_panel.set_can_focus(false);
+	calls_header_panel.disable_focus_from_keyboard();
+	let header_sizer = BoxSizer::builder(Orientation::Horizontal).build();
+	header_sizer.add_spacer(96);
+	let header_text_col = BoxSizer::builder(Orientation::Vertical).build();
+	let calls_title_label = StaticText::builder(&calls_header_panel).with_label(crate::i18n::tr("Calls")).build();
+	theme::style_heading(&calls_title_label);
+	calls_title_label.set_min_size(Size::new(1, -1));
+	if theme::use_custom_colours() {
+		calls_title_label.set_background_color(theme::Palette::CONTENT_BG());
+		calls_title_label.set_foreground_color(theme::Palette::TEXT_PRIMARY());
+	}
+	header_text_col.add(&calls_title_label, 0, SizerFlag::Expand | SizerFlag::Bottom, 4);
+	let calls_subtitle_label = StaticText::builder(&calls_header_panel)
+		.with_label(crate::i18n::tr("Pick someone on the left, then call them."))
+		.build();
+	calls_subtitle_label.set_font(&theme::Fonts::body());
+	calls_subtitle_label.set_min_size(Size::new(1, -1));
+	if theme::use_custom_colours() {
+		calls_subtitle_label.set_background_color(theme::Palette::CONTENT_BG());
+		calls_subtitle_label.set_foreground_color(theme::Palette::TEXT_MUTED());
+	}
+	header_text_col.add(&calls_subtitle_label, 0, SizerFlag::Expand, 0);
+	header_sizer.add_sizer(
+		&header_text_col,
+		1,
+		SizerFlag::AlignCenterVertical | SizerFlag::Top | SizerFlag::Bottom | SizerFlag::Right,
+		16,
+	);
+	calls_header_panel.set_sizer(header_sizer, true);
+	paint_calls_header(&calls_header_panel);
+	calls_page.add(&calls_header_panel, 0, SizerFlag::Expand | SizerFlag::All, 16);
+
 	let calls_btn_sizer = BoxSizer::builder(Orientation::Horizontal).build();
 	let calls_call_btn = Button::builder(&calls_btn_panel).with_label(crate::i18n::tr("Call")).build();
 	calls_call_btn.set_font(&theme::Fonts::body());
 	crate::ui::owner_draw::install_tile(&calls_call_btn, theme::Palette::PANEL_BG());
-	calls_btn_sizer.add(&calls_call_btn, 0, SizerFlag::Right, 16);
+	calls_btn_sizer.add(&calls_call_btn, 0, SizerFlag::Right, 14);
 
 	let calls_video_btn = Button::builder(&calls_btn_panel).with_label(crate::i18n::tr("Video call")).build();
 	calls_video_btn.set_font(&theme::Fonts::body());
 	crate::ui::owner_draw::install_tile(&calls_video_btn, theme::Palette::PANEL_BG());
-	calls_btn_sizer.add(&calls_video_btn, 0, SizerFlag::empty(), 0);
-	calls_page.add_sizer(&calls_btn_sizer, 0, SizerFlag::AlignCenterHorizontal, 0);
-	calls_page.add_stretch_spacer(1);
+	calls_btn_sizer.add(&calls_video_btn, 0, SizerFlag::Right, 14);
+
+	let calls_msg_btn = Button::builder(&calls_btn_panel).with_label(crate::i18n::tr("Message")).build();
+	calls_msg_btn.set_font(&theme::Fonts::body());
+	crate::ui::owner_draw::install_tile(&calls_msg_btn, theme::Palette::PANEL_BG());
+	calls_btn_sizer.add(&calls_msg_btn, 0, SizerFlag::Right, 14);
+	calls_msg_btn.show(false);
+
+	let calls_fav_btn = Button::builder(&calls_btn_panel).with_label(crate::i18n::tr("Add to favorites")).build();
+	calls_fav_btn.set_font(&theme::Fonts::body());
+	crate::ui::owner_draw::install_tile(&calls_fav_btn, theme::Palette::PANEL_BG());
+	calls_btn_sizer.add(&calls_fav_btn, 0, SizerFlag::empty(), 0);
+	calls_fav_btn.show(false);
+
+	calls_page.add_sizer(
+		&calls_btn_sizer,
+		0,
+		SizerFlag::AlignCenterHorizontal | SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom,
+		12,
+	);
+
+	let calls_history_btn = Button::builder(&calls_btn_panel).with_label(crate::i18n::tr("Show call history")).build();
+	calls_history_btn.set_font(&theme::Fonts::body());
+	calls_page.add(&calls_history_btn, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 16);
+	calls_history_btn.show(false);
+
+	let calls_details_list = ListBox::builder(&calls_btn_panel).build();
+	calls_details_list.set_name(crate::i18n::tr("Call history"));
+	calls_details_list.set_font(&theme::Fonts::body());
+	theme::style_content(&calls_details_list);
+	skip_best_size(&calls_details_list);
+	calls_page.add(&calls_details_list, 1, SizerFlag::Expand | SizerFlag::All, 16);
+	calls_details_list.show(false);
 
 	calls_btn_panel.set_sizer(calls_page, true);
-	paint_calls_page(&calls_btn_panel);
 	calls_btn_panel.show(false);
 
 	let conversation_panel = Panel::builder(&panel).build();
@@ -1202,17 +1404,32 @@ pub fn build_conversations_panel(parent: &impl WxWidget) -> ConversationsPanelPa
 		search_field,
 		chat_filter_label,
 		chat_filter_combo,
+		calls_filter_label,
+		calls_filter_combo,
+		calls_view_btn,
 		new_conv_btn,
 		locked_chats_btn,
 		post_media_status_btn,
 		status_privacy_btn,
-		create_call_link_btn,
-		join_call_link_btn,
+		calls_new_call_btn,
+		calls_more_btn,
+		calls_select_panel,
+		calls_select_count_label,
+		calls_select_all_btn,
+		calls_select_delete_btn,
+		calls_select_cancel_btn,
 		conversations_label,
 		conversations_list,
 		calls_btn_panel,
+		calls_header_panel,
+		calls_title_label,
+		calls_subtitle_label,
 		calls_call_btn,
 		calls_video_btn,
+		calls_msg_btn,
+		calls_fav_btn,
+		calls_history_btn,
+		calls_details_list,
 		incoming_call_banner,
 		incoming_call_banner_label,
 		incoming_call_restore_btn,

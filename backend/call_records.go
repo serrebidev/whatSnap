@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"net"
 	"sort"
@@ -9,6 +10,17 @@ import (
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 )
+
+type callParticipantRecord struct {
+	JID       string `json:"jid"`
+	Connected bool   `json:"connected"`
+}
+
+type CallLogParticipantJSON struct {
+	JID       string `json:"jid"`
+	Name      string `json:"name"`
+	Connected bool   `json:"connected"`
+}
 
 // call_records is what the Calls tab lists. The chat history still gets a
 // "call:<id>" message row for each call (see call_log.go), but that row is only
@@ -31,8 +43,10 @@ type callRecord struct {
 	// Creator and KeyChat are the call log message's key the way WA Web builds
 	// it (see callLogKeyChat), which Delete for me has to name. Empty when it
 	// isn't known, and then a delete stays on this device.
-	Creator string
-	KeyChat string
+	Creator      string
+	KeyChat      string
+	CallLink     string
+	Participants []callParticipantRecord
 }
 
 func (acc *Account) ensureCallRecords() error {
@@ -52,6 +66,8 @@ func (acc *Account) ensureCallRecords() error {
 	}
 	acc.db.Exec(`ALTER TABLE call_records ADD COLUMN creator TEXT DEFAULT ''`)
 	acc.db.Exec(`ALTER TABLE call_records ADD COLUMN key_chat TEXT DEFAULT ''`)
+	acc.db.Exec(`ALTER TABLE call_records ADD COLUMN call_link TEXT DEFAULT ''`)
+	acc.db.Exec(`ALTER TABLE call_records ADD COLUMN participants TEXT DEFAULT ''`)
 	// Calls deleted here or on another device, so a call log record or history
 	// chunk naming one later doesn't bring it back.
 	acc.db.Exec(`CREATE TABLE IF NOT EXISTS deleted_calls (call_id TEXT PRIMARY KEY)`)
@@ -95,23 +111,31 @@ func (acc *Account) storeCallRecord(r callRecord) {
 	if acc.callDeleted(r.CallID) {
 		return
 	}
+	partJSON := ""
+	if len(r.Participants) > 0 {
+		if raw, err := json.Marshal(r.Participants); err == nil {
+			partJSON = string(raw)
+		}
+	}
 	var q string
 	if r.Authoritative {
-		q = `INSERT INTO call_records (call_id, jid, from_me, is_video, is_group, result, duration, timestamp, text, creator, key_chat, authoritative)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		q = `INSERT INTO call_records (call_id, jid, from_me, is_video, is_group, result, duration, timestamp, text, creator, key_chat, call_link, participants, authoritative)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 			ON CONFLICT(call_id) DO UPDATE SET jid=excluded.jid, from_me=excluded.from_me, is_video=excluded.is_video,
 				is_group=excluded.is_group, result=excluded.result, duration=excluded.duration,
 				timestamp=excluded.timestamp, text=excluded.text,
 				creator=CASE WHEN excluded.creator != '' THEN excluded.creator ELSE call_records.creator END,
 				key_chat=CASE WHEN excluded.key_chat != '' THEN excluded.key_chat ELSE call_records.key_chat END,
+				call_link=CASE WHEN excluded.call_link != '' THEN excluded.call_link ELSE call_records.call_link END,
+				participants=CASE WHEN excluded.participants != '' THEN excluded.participants ELSE call_records.participants END,
 				authoritative=1`
 	} else {
-		q = `INSERT INTO call_records (call_id, jid, from_me, is_video, is_group, result, duration, timestamp, text, creator, key_chat, authoritative)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+		q = `INSERT INTO call_records (call_id, jid, from_me, is_video, is_group, result, duration, timestamp, text, creator, key_chat, call_link, participants, authoritative)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
 			ON CONFLICT(call_id) DO NOTHING`
 	}
 	if _, err := acc.db.Exec(q, r.CallID, r.JID, boolToInt(r.FromMe), boolToInt(r.IsVideo), boolToInt(r.IsGroup),
-		r.Result, r.Duration, r.Timestamp, r.Text, r.Creator, r.KeyChat); err != nil {
+		r.Result, r.Duration, r.Timestamp, r.Text, r.Creator, r.KeyChat, r.CallLink, partJSON); err != nil {
 		log.Printf("call records: storing %s failed: %v", r.CallID, err)
 	}
 }
@@ -137,16 +161,18 @@ func (acc *Account) deleteNewestCallRecord(jid string, fromMe bool, until int64)
 }
 
 type CallLogJSON struct {
-	ID        string `json:"id"`
-	JID       string `json:"jid"`
-	PeerName  string `json:"peer_name"`
-	FromMe    bool   `json:"from_me"`
-	Text      string `json:"text"`
-	Timestamp int64  `json:"timestamp"`
-	IsVideo   bool   `json:"is_video"`
-	IsGroup   bool   `json:"is_group"`
-	Result    string `json:"result"`
-	Duration  int64  `json:"duration"`
+	ID           string                   `json:"id"`
+	JID          string                   `json:"jid"`
+	PeerName     string                   `json:"peer_name"`
+	FromMe       bool                     `json:"from_me"`
+	Text         string                   `json:"text"`
+	Timestamp    int64                    `json:"timestamp"`
+	IsVideo      bool                     `json:"is_video"`
+	IsGroup      bool                     `json:"is_group"`
+	Result       string                   `json:"result"`
+	Duration     int64                    `json:"duration"`
+	CallLink     string                   `json:"call_link,omitempty"`
+	Participants []CallLogParticipantJSON `json:"participants,omitempty"`
 }
 
 func (acc *Account) nameResolver() func(string) string {
@@ -172,7 +198,7 @@ func (acc *Account) handleGetCallLogs(conn net.Conn) {
 			return
 		}
 		rows, err := acc.db.Query(`SELECT call_id, jid, from_me, is_video, is_group, COALESCE(result, ''), COALESCE(duration, 0),
-				COALESCE(text, ''), COALESCE(timestamp, 0)
+				COALESCE(text, ''), COALESCE(timestamp, 0), COALESCE(call_link, ''), COALESCE(participants, '')
 			FROM call_records ORDER BY timestamp DESC LIMIT 500`)
 		if err != nil {
 			log.Printf("get_call_logs query failed: %v", err)
@@ -184,11 +210,27 @@ func (acc *Account) handleGetCallLogs(conn net.Conn) {
 		for rows.Next() {
 			var l CallLogJSON
 			var fromMe, video, group int
-			if err := rows.Scan(&l.ID, &l.JID, &fromMe, &video, &group, &l.Result, &l.Duration, &l.Text, &l.Timestamp); err != nil {
+			var partRaw string
+			if err := rows.Scan(&l.ID, &l.JID, &fromMe, &video, &group, &l.Result, &l.Duration, &l.Text, &l.Timestamp, &l.CallLink, &partRaw); err != nil {
 				continue
 			}
 			l.FromMe, l.IsVideo, l.IsGroup = fromMe == 1, video == 1, group == 1
 			l.PeerName = nameFor(l.JID)
+			if partRaw != "" {
+				var recs []callParticipantRecord
+				if json.Unmarshal([]byte(partRaw), &recs) == nil {
+					for _, p := range recs {
+						if p.JID == "" {
+							continue
+						}
+						l.Participants = append(l.Participants, CallLogParticipantJSON{
+							JID:       p.JID,
+							Name:      nameFor(p.JID),
+							Connected: p.Connected,
+						})
+					}
+				}
+			}
 			logs = append(logs, l)
 		}
 		acc.sendEvent(conn, "call_logs", logs)

@@ -85,6 +85,8 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				"action": "get_chats"
 			});
 			let _ = state.borrow().ws_tx.send(payload.to_string());
+			// For the missed calls next to the Calls tab's name.
+			let _ = state.borrow().ws_tx.send(serde_json::json!({ "action": "get_call_logs" }).to_string());
 			let payload = serde_json::json!({ "action": "get_chat_lists" });
 			let _ = state.borrow().ws_tx.send(payload.to_string());
 			let payload = serde_json::json!({ "action": "get_joinable_calls" });

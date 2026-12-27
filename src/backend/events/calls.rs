@@ -94,9 +94,6 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 							None,
 						);
 						parts.call_parts.frame.set_title(&title);
-						if let Some(target) = s.selected_chat.as_deref() {
-							crate::calls::helpers::update_call_avatar(parts, target);
-						}
 						parts.call_parts.accept_btn.show(false);
 						parts.call_parts.reject_btn.show(false);
 						parts.call_parts.dismiss_btn.show(false);
@@ -1217,6 +1214,21 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 					let is_group = item.get("is_group").and_then(|v| v.as_bool()).unwrap_or(false);
 					let result = item.get("result").and_then(|v| v.as_str()).unwrap_or("").to_string();
 					let duration = item.get("duration").and_then(|v| v.as_i64()).unwrap_or(0);
+					let call_link = item.get("call_link").and_then(|v| v.as_str()).unwrap_or("").to_string();
+					let participants = item
+						.get("participants")
+						.and_then(|v| v.as_array())
+						.map(|arr| {
+							arr.iter()
+								.filter_map(|p| {
+									let jid = p.get("jid").and_then(|v| v.as_str())?.to_string();
+									let name = p.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+									let connected = p.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
+									Some(crate::CallLogParticipant { jid, name, connected })
+								})
+								.collect()
+						})
+						.unwrap_or_default();
 					entries.push(CallLogEntry {
 						id,
 						jid,
@@ -1228,6 +1240,8 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 						is_group,
 						result,
 						duration,
+						call_link,
+						participants,
 					});
 				}
 				// Opening the tab already showed the last list; most times it
@@ -1237,6 +1251,12 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 					return true;
 				}
 				s.call_logs = entries;
+				let unseen = crate::ui::message_display::unread_chats_in_tab(&s, 6) > 0;
+				if s.settings.calls_seen_until == 0 || (s.active_tab == 6 && unseen) {
+					crate::ui_commands::calls::mark_calls_seen(&mut s, parts);
+				} else {
+					crate::platform::tray::refresh_nav_unread_labels(&s, parts);
+				}
 				if s.active_tab == 6 {
 					apply_chat_filter(&mut s, parts);
 				}
@@ -1276,6 +1296,8 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 			let s = state.borrow();
 			if s.active_tab == 6 {
 				crate::ui_commands::chat_list::request_call_tab_data(&s);
+			} else {
+				let _ = s.ws_tx.send(serde_json::json!({ "action": "get_call_logs" }).to_string());
 			}
 		}
 		"call_link_created"

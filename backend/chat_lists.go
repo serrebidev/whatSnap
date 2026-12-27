@@ -241,6 +241,40 @@ func (acc *Account) handleSetFavorite(conn net.Conn, raw json.RawMessage) {
 	}()
 }
 
+func (acc *Account) handleSetFavorites(conn net.Conn, raw json.RawMessage) {
+	var data struct {
+		JIDs []string `json:"jids"`
+	}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return
+	}
+	go func() {
+		acc.favoritesSendMu.Lock()
+		defer acc.favoritesSendMu.Unlock()
+		seen := map[string]bool{}
+		jids := make([]string, 0, len(data.JIDs))
+		wire := make([]types.JID, 0, len(data.JIDs))
+		for _, rawJID := range data.JIDs {
+			s := strings.TrimSpace(rawJID)
+			if s == "" || seen[s] {
+				continue
+			}
+			if jid, err := types.ParseJID(s); err == nil {
+				seen[s] = true
+				jids = append(jids, s)
+				wire = append(wire, acc.syncdChatJID(jid))
+			}
+		}
+		if err := acc.sendAppStateWithRetry(context.Background(), appstate.BuildFavorites(wire)); err != nil {
+			acc.listError("change your favorites", err)
+			return
+		}
+		acc.storeFavorites(jids)
+		acc.broadcastChatLists()
+		acc.sendEvent(conn, "favorites_saved", map[string]interface{}{"favorites": jids})
+	}()
+}
+
 func (acc *Account) handleCreateList(conn net.Conn, raw json.RawMessage) {
 	var data ChatListData
 	if err := json.Unmarshal(raw, &data); err != nil || strings.TrimSpace(data.Name) == "" {

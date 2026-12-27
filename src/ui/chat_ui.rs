@@ -639,6 +639,7 @@ pub(crate) fn open_chat_for_jid(jid: &str, state: &Rc<RefCell<AppState>>, parts:
 		parts.conversations_parts.selection_bar_panel.show(false);
 		parts.conversations_parts.messages_list.show(true);
 	}
+	parts.conversations_parts.calls_btn_panel.show(false);
 	parts.conversations_parts.conversation_panel.show(true);
 	parts.conversations_parts.play_voice_btn.show(false);
 	parts.conversations_parts.action_panel.show(false);

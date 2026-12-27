@@ -459,6 +459,8 @@ func (acc *Account) dispatchCommand(conn net.Conn, cmd Command) {
 		go acc.handleGetChatLists(conn)
 	case "set_favorite":
 		acc.handleSetFavorite(conn, cmd.Data)
+	case "set_favorites":
+		acc.handleSetFavorites(conn, cmd.Data)
 	case "create_list":
 		acc.handleCreateList(conn, cmd.Data)
 	case "rename_list":

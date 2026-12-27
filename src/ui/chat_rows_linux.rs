@@ -27,6 +27,7 @@ pub(crate) mod icon {
 	pub const LOCK: char = '\u{E72E}';
 	pub const PHONE: char = '\u{E717}';
 	pub const STAR: char = '\u{E735}';
+	pub const LINK: char = '\u{E71B}';
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -44,6 +45,7 @@ pub(crate) struct RowArt {
 	/// Status rings: (updates, unseen); (0, 0) draws one plain ring.
 	pub segments: (u16, u16),
 	pub alert: bool,
+	pub ongoing: bool,
 	pub heading: bool,
 	pub unread: u32,
 	/// WA Web's "@ message" icon: unread messages that mention or reply to you.
@@ -116,6 +118,34 @@ impl RowArt {
 				Some(tag.starts_with("New") || tag.starts_with("Baru"))
 			},
 			segments,
+			..Default::default()
+		}
+	}
+
+	pub(crate) fn for_call_meta(meta: &crate::CallRowMeta) -> Self {
+		let preview_prefix = if meta.has_direction && !meta.ongoing {
+			if meta.outgoing { "\u{2197} " } else { "\u{2199} " }
+		} else {
+			""
+		};
+		let icon = if meta.is_link {
+			icon::LINK
+		} else if meta.is_video {
+			icon::VIDEO
+		} else {
+			icon::PHONE
+		};
+		Self {
+			jid: meta.avatar_jid.clone(),
+			title: meta.title.clone(),
+			extra: meta.extra.clone(),
+			time: meta.time.clone(),
+			preview_prefix: preview_prefix.to_string(),
+			icon: Some(icon),
+			preview: meta.subtitle.clone(),
+			alert: meta.missed,
+			ongoing: meta.ongoing,
+			starred: meta.starred,
 			..Default::default()
 		}
 	}

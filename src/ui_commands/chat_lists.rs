@@ -53,8 +53,14 @@ fn ask_name(parent: &impl WxWidget, prompt: &str, title: &str, value: &str) -> O
 
 pub(crate) fn set_filter(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>, idx: usize) {
 	let mut s = state.borrow_mut();
+	let total = BUILT_IN_CHAT_FILTERS.len() + s.chat_lists.len();
+	let idx = idx.min(total.saturating_sub(1));
 	s.chat_filter = idx;
+	if parts.conversations_parts.chat_filter_combo.get_selection() != Some(idx as u32) {
+		parts.conversations_parts.chat_filter_combo.set_selection(idx as u32);
+	}
 	apply_chat_filter(&mut s, parts);
+	crate::ui::window::refresh_menu_bar(&s, &parts.frame);
 	// Only the chats: not headings, contacts or messages a search found.
 	let count = s
 		.filtered_chats
@@ -62,9 +68,15 @@ pub(crate) fn set_filter(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>,
 		.zip(&s.filtered_message_ids)
 		.filter(|(jid, message_id)| message_id.is_empty() && s.chats.contains(*jid))
 		.count();
+	let filter_name = crate::ui::message_display::chat_filter_name(&s, idx);
 	drop(s);
 	crate::ui_commands::chat_list::search_all_messages(state);
-	announce(state, parts, &count_chats(count));
+	let spoken = if count == 0 {
+		crate::i18n::tr_fmt("{}: no chats.", &[&filter_name])
+	} else {
+		format!("{filter_name}: {}", count_chats(count))
+	};
+	announce(state, parts, &spoken);
 }
 
 pub(crate) fn set_favorite(state: &Rc<RefCell<AppState>>, _parts: &Rc<WindowParts>, jid: String, favorite: bool) {
@@ -501,6 +513,14 @@ pub(crate) fn on_event(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>, t
 			);
 			announce(state, parts, &msg);
 		}
+		"favorites_saved" => {
+			let mut s = state.borrow_mut();
+			s.favorite_jids = strings(data, "favorites");
+			apply_chat_filter(&mut s, parts);
+			crate::ui::window::refresh_menu_bar(&s, &parts.frame);
+			drop(s);
+			announce(state, parts, crate::i18n::tr("Favorites updated."));
+		}
 		"list_saved" => {
 			let created = data.get("created").and_then(|c| c.as_bool()).unwrap_or(false);
 			let verb = if created { crate::i18n::tr("created") } else { crate::i18n::tr("renamed") };
@@ -565,6 +585,7 @@ fn update_lists(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>, data: &s
 		combo.set_selection(s.chat_filter as u32);
 	}
 	apply_chat_filter(&mut s, parts);
+	crate::ui::window::refresh_menu_bar(&s, &parts.frame);
 	drop(s);
 	let s = state.borrow();
 	if let Some(manager) = &s.list_manager {

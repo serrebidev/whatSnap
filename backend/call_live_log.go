@@ -36,6 +36,7 @@ type liveCall struct {
 	// state the server gave; it fills the synced call log record.
 	roster    map[string]string
 	voiceChat bool
+	callLink  string
 }
 
 // trackLiveCall starts tracking a call this device rings for or places.
@@ -297,7 +298,7 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 	acc.storeCallRecord(callRecord{
 		CallID: callID, JID: c.chatJID, FromMe: fromMe, IsVideo: c.video, IsGroup: c.group,
 		Result: result, Duration: duration, Timestamp: ts, Text: text,
-		Creator: c.creator, KeyChat: c.keyChat,
+		Creator: c.creator, KeyChat: c.keyChat, CallLink: c.callLink,
 	})
 	acc.db.Exec(`INSERT INTO chats (jid, timestamp, unread_count, preview_snippet, preview_sender, preview_from_me) VALUES (?, ?, 0, ?, '', ?)
 		ON CONFLICT(jid) DO UPDATE SET
@@ -324,6 +325,7 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 		"call_id":   callID,
 		"is_video":  c.video,
 	})
+	acc.broadcastEvent("call_logs_changed", nil)
 }
 
 // updateLiveCallRow rewrites the entry of a group call that was missed or left

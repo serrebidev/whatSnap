@@ -200,6 +200,21 @@ pub enum UiCommand {
 	CopyStarredMessage(usize),
 	ShowCallsMenu(usize),
 	DeleteCall(usize),
+	CallsSetFilter(usize),
+	CallsNewCall,
+	CallsOpenDialer,
+	CallsToggleSelectMode,
+	CallsToggleRowSelected(usize),
+	CallsDeleteSelected,
+	CallsManageFavorites,
+	CallsMessageSelected,
+	CallsToggleFavorite,
+	CallsToggleHistory,
+	CallsDetailActivated(usize),
+	CallsDetailDelete(usize),
+	CallsCopyDetail(usize),
+	CallsToggleGrouping,
+	CallsSelectAllRows,
 	SetChatFilter(usize),
 	SetFavorite {
 		jid: String,
@@ -753,6 +768,26 @@ pub(crate) struct MessageSearch {
 
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CallLogParticipant {
+	pub(crate) jid: String,
+	pub(crate) name: String,
+	pub(crate) connected: bool,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CallDetailAction {
+	None,
+	CallLog { id: String, jid: String, is_video: bool },
+	JoinCall { call_id: String },
+	Participant { jid: String, name: String },
+	CallLink { url: String, is_video: bool },
+	CopyText { value: String, spoken: String },
+	SaveContact { name: String, phone: String },
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CallLogEntry {
 	pub(crate) id: String,
 	pub(crate) jid: String,
@@ -765,6 +800,25 @@ pub(crate) struct CallLogEntry {
 	pub(crate) result: String,
 	/// Seconds the call was connected for; 0 when it never connected.
 	pub(crate) duration: i64,
+	pub(crate) call_link: String,
+	pub(crate) participants: Vec<CallLogParticipant>,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CallRowMeta {
+	pub(crate) avatar_jid: String,
+	pub(crate) title: String,
+	pub(crate) subtitle: String,
+	pub(crate) extra: String,
+	pub(crate) time: String,
+	pub(crate) has_direction: bool,
+	pub(crate) outgoing: bool,
+	pub(crate) missed: bool,
+	pub(crate) is_video: bool,
+	pub(crate) is_link: bool,
+	pub(crate) ongoing: bool,
+	pub(crate) starred: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -861,4 +915,68 @@ pub(crate) struct CallParticipant {
 	pub(crate) state: String,
 	/// Their microphone is off, from their last mute state in a group call.
 	pub(crate) muted: bool,
+}
+
+/// Which calls the Calls tab lists, in the order of its filter box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CallFilter {
+	#[default]
+	All,
+	Missed,
+	Incoming,
+	Outgoing,
+	Group,
+}
+
+impl CallFilter {
+	pub(crate) const ALL: [Self; 5] = [Self::All, Self::Missed, Self::Incoming, Self::Outgoing, Self::Group];
+
+	pub(crate) fn from_index(idx: usize) -> Self {
+		Self::ALL.get(idx).copied().unwrap_or_default()
+	}
+
+	/// The filter's name: in the filter box, above the list and when announced.
+	pub(crate) fn label(self) -> &'static str {
+		match self {
+			Self::All => "All calls",
+			Self::Missed => "Missed calls",
+			Self::Incoming => "Incoming calls",
+			Self::Outgoing => "Outgoing calls",
+			Self::Group => "Group calls",
+		}
+	}
+
+	pub(crate) fn section_heading(self) -> &'static str {
+		if self == Self::All { "Recent calls" } else { self.label() }
+	}
+
+	pub(crate) fn empty_message(self) -> &'static str {
+		match self {
+			Self::All => "No calls yet",
+			Self::Missed => "No missed calls",
+			Self::Incoming => "No incoming calls",
+			Self::Outgoing => "No outgoing calls",
+			Self::Group => "No group calls",
+		}
+	}
+
+	/// Whether calls you can join right now get their own section at the top.
+	/// The other filters still mark them where they are in the call history.
+	pub(crate) fn shows_ongoing_calls(self) -> bool {
+		matches!(self, Self::All | Self::Group)
+	}
+
+	pub(crate) fn is_missed_call(entry: &CallLogEntry) -> bool {
+		!entry.from_me && (entry.result == "missed" || entry.text.starts_with("Missed "))
+	}
+
+	pub(crate) fn matches(self, entry: &CallLogEntry) -> bool {
+		match self {
+			Self::All => true,
+			Self::Missed => Self::is_missed_call(entry),
+			Self::Incoming => !entry.from_me,
+			Self::Outgoing => entry.from_me,
+			Self::Group => entry.is_group || entry.jid.ends_with("@g.us"),
+		}
+	}
 }

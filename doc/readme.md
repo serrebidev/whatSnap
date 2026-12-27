@@ -457,12 +457,22 @@ In the call window, `Ctrl+Shift+V` turns the camera on or off, `Ctrl+Shift+S` st
 
 In a group call, the People list shows who is in the call, and says when someone is muted. As in WhatsApp, anyone in a group call can use `Mute` to mute the selected person; the button is greyed out when they are already muted. `Remove` only shows in a call from a call link that you made or are an admin of. When you select someone who isn't in the call, for example because they missed or declined it, `Ring` calls them again. While someone is still ringing, the same button says `Stop ringing` and stops ringing them. In a call from a call link that you made, `Approve new participants` makes people wait until you let them in. Use `Let in` and `Don't let in` for each one. You can also select your microphone, speaker, and camera in the call window.
 
+### The Calls Section
+- `Going on now` is at the top while you are in a call or a group call you can join is going on. It says where the call is and how many people are in it. Press `Enter` on it to join, or to go back to the call you are in.
+- `New call` (also `Call -> New Call...`) opens a list of your contacts and groups. Press `Space` to check one group, or up to 31 people for a group call with just them, then choose `Voice call` or `Video call`. `Call -> Dial a Number...` calls a number that isn't in your contacts.
+- `Filter` shows all calls, or only missed, incoming, outgoing or group calls.
+- Calls of the same kind with the same person right after one another on the same day share one row, which says how many there are, such as `(2 missed)`. To give every call its own row, press the `Show calls separately` button or `Alt+Shift+G`; the button then says `Group repeated calls`, which joins them again. While calls are grouped, `Enter` on a row opens your call history with that person; there, `Enter` on a call calls them again, and `Escape` goes back to the list. With every call on its own row, `Enter` calls them.
+- When you select a row, the buttons to call, message, or add the person or group to your favorites are after the list, then `Show call history for (name)` if you had calls with them. It opens their calls, the same as `Enter` on a row while calls are grouped. In a group call, the call history also says who joined and who didn't.
+- Your favorites are listed above your calls. `More... -> Manage favorites...` adds, removes and reorders them, and `Alt+Up Arrow` and `Alt+Down Arrow` move the selected one. WhatsApp uses the same favorites on all your devices.
+- The number next to `Calls` in the Main Navigation list is how many calls you missed since you last opened the Calls section.
+
 ### Deleting Calls
-In the Calls section, select a call under Recent calls and press `Delete`, or open its context menu and choose `Delete call`. To delete all your calls, choose `Clear call log...` in the same menu. whatSnap deletes a call the same way WhatsApp Web does, so the call is also deleted on your other linked devices.
+In the Calls section, select a call under Recent calls and press `Delete`, or open its context menu and choose `Delete call`. A grouped row deletes all the calls in it, after asking; to delete only one, press `Delete` on it in the call history. To delete several, choose `More... -> Select calls`, press `Space` on each one, then `Delete`. To delete all your calls, choose `More... -> Clear call log...`. whatSnap deletes a call the same way WhatsApp Web does, so the call is also deleted on your other linked devices.
 
 ### Call Links
 - `Call -> Create Call Link...` makes a link that anyone can use to join a call. In the Call Link window, `Approve new participants` makes people wait until you let them in, the same as in WhatsApp Web.
 - `Call -> Join Call Link...` joins a call from a link.
+- Both are also under `More...` in the Calls section, and `New call link...` is in the New Call window.
 - Like WhatsApp Web, you get a notification when someone joins a call from your link, or is waiting for you to let them in.
 
 ## Status
@@ -749,6 +759,7 @@ You can't change these keys:
 | Send Voice Message | None | `Ctrl+Enter` |
 | Toggle Mute | Calls | `Ctrl+M` |
 | End Call | Calls | `Ctrl+W` |
+| Group Repeated Calls | Calls | `Alt+Shift+G` |
 | Answer Incoming Call | Calls, global | `Alt+Shift+Y` |
 | Reject Incoming Call | Calls, global | `Alt+Shift+N` |
 | Say only the status and time | Messages | `T` |

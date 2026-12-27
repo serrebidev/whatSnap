@@ -191,6 +191,13 @@ func (acc *Account) handleJoinCallLink(raw json.RawMessage) {
 		acc.activeCalls[call.ID()] = call
 		acc.activeCallsMutex.Unlock()
 		acc.trackLiveCall(call.ID(), call.Peer(), types.EmptyJID, false, video, true)
+		linkToken := strings.TrimRight(data.Link, "/")
+		if i := strings.LastIndex(linkToken, "/"); i >= 0 {
+			linkToken = linkToken[i+1:]
+		}
+		if linkToken != "" {
+			acc.updateLiveCall(call.ID(), func(lc *liveCall) { lc.callLink = linkToken })
+		}
 		acc.broadcastEvent("call_placed", map[string]interface{}{
 			"call_id": call.ID(), "peer": call.Peer().String(), "link": true, "video": video,
 		})

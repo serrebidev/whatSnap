@@ -212,7 +212,7 @@ func (acc *Account) storeSyncedCall(callID string, creator types.JID, fromMe boo
 	if jid == "" || isIgnoredChatJID(jid) {
 		return
 	}
-	isGroup := rec.GetGroupJID() != ""
+	isGroup := rec.GetGroupJID() != "" || len(rec.GetParticipants()) > 2
 	text := callLogText(rec, fromMe, isGroup)
 
 	id := "call:" + callID
@@ -227,11 +227,32 @@ func (acc *Account) storeSyncedCall(callID string, creator types.JID, fromMe boo
 	if !creator.IsEmpty() {
 		creatorStr = creator.ToNonAD().String()
 	}
+	var participants []callParticipantRecord
+	seenParts := map[string]bool{}
+	for _, p := range rec.GetParticipants() {
+		pjid, err := types.ParseJID(p.GetUserJID())
+		if err != nil || pjid.IsEmpty() || ownInSameMode(pjid, ownPN, ownLID) {
+			continue
+		}
+		norm := acc.preferPN(pjid.ToNonAD()).String()
+		if norm == "" || seenParts[norm] {
+			continue
+		}
+		seenParts[norm] = true
+		res := p.GetCallResult()
+		connected := res == waSyncAction.CallLogRecord_CONNECTED || res == waSyncAction.CallLogRecord_ONGOING
+		participants = append(participants, callParticipantRecord{JID: norm, Connected: connected})
+	}
+	callLink := ""
+	if rec.GetIsCallLink() || rec.GetCallLinkToken() != "" {
+		callLink = rec.GetCallLinkToken()
+	}
 	acc.storeCallRecord(callRecord{
 		CallID: callID, JID: jid, FromMe: fromMe, IsVideo: rec.GetIsVideo(), IsGroup: isGroup,
 		Result: callResultName(rec.GetCallResult()), Duration: rec.GetDuration(),
 		Timestamp: ts, Text: text, Authoritative: true,
 		Creator: creatorStr, KeyChat: callLogKeyChat(rec, creator, fromMe, ownPN, ownLID),
+		CallLink: callLink, Participants: participants,
 	})
 	if fromFullSync {
 		res, err := acc.db.Exec(`UPDATE chats SET
@@ -274,6 +295,9 @@ func (acc *Account) storeSyncedCall(callID string, creator types.JID, fromMe boo
 		"call_id":   callID,
 		"is_video":  rec.GetIsVideo(),
 	})
+	if !fromFullSync {
+		acc.broadcastEvent("call_logs_changed", nil)
+	}
 }
 
 func (acc *Account) handleDeleteIndividualCallLog(v *events.DeleteIndividualCallLog) {

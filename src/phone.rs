@@ -117,6 +117,36 @@ pub fn with_own_country(own_digits: &str, local: &str) -> Option<String> {
 	Some(format!("{}{}", own.country.code, national))
 }
 
+/// Turns whatever someone typed in the Dialpad or Calls search box into
+/// clean WhatsApp dialing digits, prepending the user's own calling code for
+/// local numbers when `+` wasn't given.
+pub fn normalize_for_dial(own_digits: &str, raw: &str) -> String {
+	let trimmed = raw.trim();
+	let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+	if digits.is_empty() {
+		return digits;
+	}
+	if trimmed.starts_with('+') {
+		return valid_digits(&digits).unwrap_or(digits);
+	}
+	if let Some(own) = parse(own_digits) {
+		let own_code = own.country.code.to_string();
+		let has_trunk_zero = digits.starts_with('0')
+			|| (!own.country.national_prefix.is_empty() && digits.starts_with(own.country.national_prefix));
+		if let Some(candidate) = with_own_country(own_digits, &digits) {
+			if has_trunk_zero {
+				return valid_digits(&candidate).unwrap_or(candidate);
+			}
+			if !digits.starts_with(&own_code)
+				&& let Some(valid) = valid_digits(&candidate)
+			{
+				return valid;
+			}
+		}
+	}
+	valid_digits(&digits).unwrap_or(digits)
+}
+
 fn is_valid_national(country: &Country, national: &str) -> bool {
 	let regions = country.regions;
 	let region = if regions.len() == 1 {
@@ -271,6 +301,9 @@ mod tests {
 		assert_eq!(with_own_country("447911123456", "07700900123").as_deref(), Some("447700900123"));
 		assert_eq!(with_own_country("919876543210", "98765").as_deref(), Some("9198765"));
 		assert_eq!(with_own_country("", "123"), None);
+		assert_eq!(normalize_for_dial("919999999999", "9876543210"), "919876543210");
+		assert_eq!(normalize_for_dial("919999999999", "+44 7911 123456"), "447911123456");
+		assert_eq!(normalize_for_dial("447911123456", "07700900123"), "447700900123");
 	}
 
 	#[test]

@@ -2,7 +2,8 @@ use super::*;
 
 pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>) -> bool {
 	match t {
-		"chat_lists" | "favorite_saved" | "list_saved" | "list_deleted" | "list_member_saved" | "common_groups" => {
+		"chat_lists" | "favorite_saved" | "favorites_saved" | "list_saved" | "list_deleted" | "list_member_saved"
+		| "common_groups" => {
 			if let Some(data) = val.get("data") {
 				crate::ui_commands::chat_lists::on_event(state, parts, t, data);
 			}
