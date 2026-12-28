@@ -50,6 +50,7 @@ type Account struct {
 	joinableCalls             []map[string]interface{}
 	liveCallsMu               sync.Mutex
 	liveCalls                 map[string]*liveCall
+	handledElsewhere          map[string]string
 	callClient                *meowcaller.Client
 	activeCalls               map[string]*meowcaller.Call
 	activeCallsMutex          sync.Mutex

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -34,7 +36,9 @@ type liveCall struct {
 	rejectedByOwn bool
 	// roster is every group call participant seen, by JID, with the last
 	// state the server gave; it fills the synced call log record.
-	roster    map[string]string
+	roster map[string]string
+	// joined is everyone who was connected at some point, also after leaving.
+	joined    map[string]bool
 	voiceChat bool
 	callLink  string
 }
@@ -78,6 +82,35 @@ func (acc *Account) updateLiveCall(callID string, fn func(*liveCall)) {
 	acc.liveCallsMu.Unlock()
 }
 
+// noteRoster takes in a group call's participants and their states.
+func (c *liveCall) noteRoster(jid types.JID, state string) {
+	if c.roster == nil {
+		c.roster, c.joined = make(map[string]string), make(map[string]bool)
+	}
+	key := jid.ToNonAD().String()
+	c.roster[key] = state
+	if state == "connected" {
+		c.joined[key] = true
+	}
+}
+
+// rosterRecords is who else was in or invited to a group call, for the Calls tab.
+func (acc *Account) rosterRecords(c *liveCall) []callParticipantRecord {
+	if !c.group {
+		return nil
+	}
+	var records []callParticipantRecord
+	for key := range c.roster {
+		jid, err := types.ParseJID(key)
+		if err != nil || acc.isOwnJID(jid) {
+			continue
+		}
+		records = append(records, callParticipantRecord{JID: acc.preferPN(jid).String(), Connected: c.joined[key]})
+	}
+	sort.Slice(records, func(i, j int) bool { return records[i].JID < records[j].JID })
+	return records
+}
+
 func (acc *Account) noteOwnDeviceReject(evt interface{}) {
 	rej, ok := evt.(*events.CallReject)
 	if !ok || !acc.isOwnJID(rej.From) {
@@ -88,11 +121,16 @@ func (acc *Account) noteOwnDeviceReject(evt interface{}) {
 	if rej.From.Device != 0 && rej.Data != nil && rej.Data.AttrGetter().OptionalString("reason") != "" {
 		return
 	}
+	live := false
 	acc.updateLiveCall(rej.CallID, func(c *liveCall) {
+		live = true
 		if c.incoming {
 			c.rejectedByOwn = true
 		}
 	})
+	if !live {
+		acc.noteHandledElsewhere(rej.CallID, "rejected_elsewhere")
+	}
 }
 
 // callOfferChat is the chat an incoming call belongs to: the group for a group
@@ -161,8 +199,17 @@ func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 		started:   started,
 		voiceChat: voiceChat,
 	}
-	text := liveCallText(c, "", started)
+	if offer.Group != nil {
+		for _, p := range offer.Group.Participants {
+			c.noteRoster(p.JID, p.State)
+		}
+	}
+	// What our phone did with the call can come before the call itself.
+	handled := acc.takeHandledElsewhere(offer.CallID)
+	text := liveCallText(c, handled, started)
 	switch {
+	case handled != "":
+		log.Printf("Call %s was handled on another device (%s) before its offer came", offer.CallID, handled)
 	case silent:
 		log.Printf("Call %s started silently (%s); logging it as missed", offer.CallID, reason)
 	case offer.NoKey:
@@ -170,7 +217,7 @@ func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 	default:
 		log.Printf("Call %s ended or came too late to ring; logging it as missed", offer.CallID)
 	}
-	acc.storeLiveCallRow(offer.CallID, c, text, liveCallResult(c, ""), 0)
+	acc.storeLiveCallRow(offer.CallID, c, text, liveCallResult(c, handled), 0)
 }
 
 // answeredElsewhere reports a terminate reason that says another of our devices
@@ -298,7 +345,7 @@ func (acc *Account) storeLiveCallRow(callID string, c *liveCall, text, result st
 	acc.storeCallRecord(callRecord{
 		CallID: callID, JID: c.chatJID, FromMe: fromMe, IsVideo: c.video, IsGroup: c.group,
 		Result: result, Duration: duration, Timestamp: ts, Text: text,
-		Creator: c.creator, KeyChat: c.keyChat, CallLink: c.callLink,
+		Creator: c.creator, KeyChat: c.keyChat, CallLink: c.callLink, Participants: acc.rosterRecords(c),
 	})
 	acc.db.Exec(`INSERT INTO chats (jid, timestamp, unread_count, preview_snippet, preview_sender, preview_from_me) VALUES (?, ?, 0, ?, '', ?)
 		ON CONFLICT(jid) DO UPDATE SET
@@ -349,20 +396,42 @@ func (acc *Account) updateLiveCallRow(callID string, c *liveCall, duration int64
 		log.Printf("live call log: updating %s failed: %v", callID, err)
 		return
 	}
+	if records := acc.rosterRecords(c); len(records) > 0 {
+		if raw, err := json.Marshal(records); err == nil {
+			acc.db.Exec(`UPDATE call_records SET participants = ? WHERE call_id = ?`, string(raw), callID)
+		}
+	}
 	id := "call:" + callID
 	acc.db.Exec(`UPDATE messages SET text = ? WHERE id = ?`, text, id)
 	acc.broadcastEvent("message_updated", map[string]interface{}{"jid": c.chatJID, "message_id": id, "text": text})
 	acc.broadcastEvent("call_logs_changed", map[string]interface{}{})
 }
 
-// noteAcceptedElsewhereTerminate rewrites a call this device logged as missed
-// (an offer replayed while offline or held past its expiry) once a terminate
-// says another of our devices answered it, as WA's engine updates the call log
-// from an accepted_elsewhere terminate that follows the offer.
-func (acc *Account) noteAcceptedElsewhereTerminate(evt interface{}) {
-	// Source of truth: WA Web VoIP wasm rEjXwUYzMaj message_buffer.cc (func 13712): "updating call log from accepted_elsewhere terminate after offer" and "Found expired offer from a call accepted elsewhere".
+// noteElsewhereTerminate takes in a terminate that says another of our devices
+// answered or declined a call.
+func (acc *Account) noteElsewhereTerminate(evt interface{}) {
 	term, ok := evt.(*events.CallTerminate)
-	if !ok || term.CallID == "" || !answeredElsewhere(term.Reason) || acc.db == nil {
+	if !ok || term.CallID == "" || !(answeredElsewhere(term.Reason) || term.Reason == "rejected_elsewhere") {
+		return
+	}
+	// A call that rang here gets its entry when it ends.
+	live := false
+	acc.updateLiveCall(term.CallID, func(*liveCall) { live = true })
+	if !live {
+		acc.noteHandledElsewhere(term.CallID, term.Reason)
+	}
+}
+
+// maxHandledElsewhere bounds the calls waiting for an offer that may never come.
+const maxHandledElsewhere = 100
+
+// noteHandledElsewhere rewrites a call this device logged as missed (an offer
+// replayed while offline or held past its expiry) once we learn that another
+// of our devices answered or declined it. If the call isn't logged yet, that is
+// remembered for its offer: the server can send the two in either order.
+func (acc *Account) noteHandledElsewhere(callID, reason string) {
+	// Source of truth: WA Web VoIP wasm xITnYFuHrtk preprocess_offer (func 13712): "updating call log from accepted_elsewhere terminate after offer", "... before offer", and "Sending call result and term reason as rejected_elsewhere. Reject was in buffer".
+	if callID == "" || acc.db == nil {
 		return
 	}
 	var jid string
@@ -370,33 +439,49 @@ func (acc *Account) noteAcceptedElsewhereTerminate(evt interface{}) {
 	var result string
 	var duration int64
 	err := acc.db.QueryRow(`SELECT jid, from_me, is_video, is_group, COALESCE(result, ''), COALESCE(duration, 0), authoritative
-		FROM call_records WHERE call_id = ?`, term.CallID).Scan(&jid, &fromMe, &video, &group, &result, &duration, &authoritative)
+		FROM call_records WHERE call_id = ?`, callID).Scan(&jid, &fromMe, &video, &group, &result, &duration, &authoritative)
 	if err != nil {
+		acc.liveCallsMu.Lock()
+		if acc.handledElsewhere == nil || len(acc.handledElsewhere) >= maxHandledElsewhere {
+			acc.handledElsewhere = map[string]string{}
+		}
+		acc.handledElsewhere[callID] = reason
+		acc.liveCallsMu.Unlock()
 		return
 	}
-	text, ok := answeredElsewhereText(fromMe == 1, video == 1, group == 1, authoritative == 1, result, duration)
+	text, result, ok := handledElsewhereEntry(reason, fromMe == 1, video == 1, group == 1, authoritative == 1, result, duration)
 	if !ok {
 		return
 	}
-	acc.db.Exec(`UPDATE call_records SET result = 'accepted_elsewhere', text = ? WHERE call_id = ?`, text, term.CallID)
-	id := "call:" + term.CallID
+	acc.db.Exec(`UPDATE call_records SET result = ?, text = ? WHERE call_id = ?`, result, text, callID)
+	id := "call:" + callID
 	acc.db.Exec(`UPDATE messages SET text = ? WHERE id = ?`, text, id)
-	log.Printf("Call %s was answered on another device; updating its missed call entry", term.CallID)
+	log.Printf("Call %s was handled on another device (%s); updating its missed call entry", callID, reason)
 	acc.broadcastEvent("message_updated", map[string]interface{}{"jid": jid, "message_id": id, "text": text})
 	acc.broadcastEvent("call_logs_changed", map[string]interface{}{})
 }
 
-// answeredElsewhereText is the call log text for a call this device logged as
-// missed and then learned another of our devices answered. ok is false for any
-// entry that isn't one of our own missed incoming entries: an outgoing call, a
-// connected one, or one the phone's own call history already replaced.
-func answeredElsewhereText(fromMe, video, group, authoritative bool, result string, duration int64) (string, bool) {
+// takeHandledElsewhere returns and forgets what another of our devices did with
+// a call before its offer came, as a terminate reason.
+func (acc *Account) takeHandledElsewhere(callID string) string {
+	acc.liveCallsMu.Lock()
+	defer acc.liveCallsMu.Unlock()
+	reason := acc.handledElsewhere[callID]
+	delete(acc.handledElsewhere, callID)
+	return reason
+}
+
+// handledElsewhereEntry is the call log text and result for a call this device
+// logged as missed and then learned another of our devices handled. ok is false
+// for any entry that isn't one of our own missed incoming entries: an outgoing
+// call, a connected one, or one the phone's own call history already replaced.
+func handledElsewhereEntry(reason string, fromMe, video, group, authoritative bool, result string, duration int64) (string, string, bool) {
 	// Source of truth: WA Web VoIP wasm rEjXwUYzMaj message_buffer.cc (func 13712) "updating call log from accepted_elsewhere terminate after offer"; WAWebVoipActionWebHandleIncomingSignalingMessage maps accepted_elsewhere to AcceptedElsewhere.
 	if fromMe || authoritative || result != "missed" || duration != 0 {
-		return "", false
+		return "", "", false
 	}
 	c := &liveCall{incoming: true, video: video, group: group}
-	return liveCallText(c, "accepted_elsewhere", time.Time{}), true
+	return liveCallText(c, reason, time.Time{}), liveCallResult(c, reason), true
 }
 
 // offerSilenceReason is the reason on an offer's <silence> child, if any.

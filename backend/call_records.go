@@ -71,6 +71,19 @@ func (acc *Account) ensureCallRecords() error {
 	// Calls deleted here or on another device, so a call log record or history
 	// chunk naming one later doesn't bring it back.
 	acc.db.Exec(`CREATE TABLE IF NOT EXISTS deleted_calls (call_id TEXT PRIMARY KEY)`)
+	// Group calls we could still join when the app last ran (call_join.go).
+	if _, err := acc.db.Exec(`CREATE TABLE IF NOT EXISTS joinable_calls (
+		call_id TEXT PRIMARY KEY,
+		creator TEXT NOT NULL,
+		group_jid TEXT DEFAULT '',
+		is_video INTEGER DEFAULT 0,
+		connected INTEGER DEFAULT 0,
+		seen INTEGER DEFAULT 0,
+		voice_chat INTEGER DEFAULT 0,
+		phash TEXT DEFAULT ''
+	)`); err != nil {
+		return err
+	}
 	acc.db.Exec(`CREATE INDEX IF NOT EXISTS idx_call_records_ts ON call_records (timestamp DESC)`)
 	acc.db.Exec(`CREATE INDEX IF NOT EXISTS idx_call_records_jid ON call_records (jid)`)
 	_, err := acc.db.Exec(`INSERT OR IGNORE INTO call_records (call_id, jid, from_me, is_video, is_group, text, timestamp)

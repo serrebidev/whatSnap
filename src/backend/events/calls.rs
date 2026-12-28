@@ -902,7 +902,8 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 			);
 		}
 		"call_reminder" => {
-			// WA Web's WACallLinkJoinedNotification / WAWaitingRoomNotification.
+			// WA Web's WACallLinkJoinedNotification / WAWaitingRoomNotification /
+			// WAGroupCallReminderNotification.
 			if let Some(data) = val.get("data") {
 				let s = state.borrow();
 				if s.settings.notifications_enabled && s.settings.call_notifications {
@@ -925,6 +926,19 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 								crate::i18n::tr("Wants to join your call link").to_string()
 							},
 						),
+						Some("ongoing") => {
+							let call_id = data.get("call_id").and_then(|c| c.as_str());
+							if s.active_call_id.is_some() && s.active_call_id.as_deref() == call_id {
+								return true;
+							}
+							let is_video = data.get("video").and_then(|v| v.as_bool()).unwrap_or(false);
+							let group = data.get("group_name").and_then(|g| g.as_str()).unwrap_or("");
+							let people = ongoing_call_reminder_text(count, is_video);
+							(
+								if names.is_empty() { "WhatsApp".to_string() } else { names.to_string() },
+								if group.is_empty() { people } else { format!("{group}\n{people}") },
+							)
+						}
 						_ => return true,
 					};
 					drop(s);
@@ -1239,7 +1253,7 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 								.collect()
 						})
 						.unwrap_or_default();
-					entries.push(CallLogEntry {
+					let mut entry = CallLogEntry {
 						id,
 						jid,
 						peer_name,
@@ -1252,7 +1266,13 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 						duration,
 						call_link,
 						participants,
-					});
+					};
+					if entry.is_ad_hoc_group() {
+						let names: Vec<&str> =
+							entry.participants.iter().map(|p| p.name.as_str()).filter(|n| !n.is_empty()).collect();
+						entry.peer_name = crate::calls::helpers::join_names(&names);
+					}
+					entries.push(entry);
 				}
 				// Opening the tab already showed the last list; most times it
 				// comes back the same, and rebuilding the rows for nothing
@@ -1348,4 +1368,14 @@ fn refresh_ad_hoc_call_name(s: &crate::AppState, parts: &WindowParts) {
 	let caret = parts.call_parts.caller_info.get_insertion_point();
 	parts.call_parts.caller_info.set_value(&info);
 	parts.call_parts.caller_info.set_insertion_point(caret);
+}
+
+/// WA Web's text for a group call going on without us.
+fn ongoing_call_reminder_text(count: u64, is_video: bool) -> String {
+	match (count, is_video) {
+		(1, true) => crate::i18n::tr("1 person is on a video call").to_string(),
+		(1, false) => crate::i18n::tr("1 person is on a voice call").to_string(),
+		(n, true) => crate::i18n::tr_fmt("{} people are on a video call", &[&n]),
+		(n, false) => crate::i18n::tr_fmt("{} people are on a voice call", &[&n]),
+	}
 }

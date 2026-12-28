@@ -11295,3 +11295,15 @@ msgstr ""
 
 msgid "WhatsApp didn't confirm that the ringing stopped."
 msgstr ""
+
+msgid "1 person is on a video call"
+msgstr ""
+
+msgid "1 person is on a voice call"
+msgstr ""
+
+msgid "{} people are on a video call"
+msgstr ""
+
+msgid "{} people are on a voice call"
+msgstr ""

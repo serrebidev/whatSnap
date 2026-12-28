@@ -1476,6 +1476,7 @@ fn group_recent_calls<'a>(
 			&& prev.first.jid == entry.jid
 			&& prev.first.from_me == entry.from_me
 			&& prev.first.is_group == entry.is_group
+			&& prev.name == name
 			&& prev.missed == missed
 		{
 			prev.ids.push(entry.id.clone());
@@ -1530,6 +1531,45 @@ pub(crate) fn format_call_log_label(name: &str, text: &str, from_me: bool, times
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn ad_hoc_group_calls_are_told_apart_and_ring_everyone_again() {
+		let person = |name: &str| crate::CallLogParticipant {
+			jid: format!("{name}@s.whatsapp.net"),
+			name: name.into(),
+			connected: false,
+		};
+		let call = |id: &str, jid: &str, others: &[&str]| crate::CallLogEntry {
+			id: id.into(),
+			jid: jid.into(),
+			peer_name: others.join(" and "),
+			from_me: false,
+			text: "Missed group voice call".into(),
+			timestamp: 1_700_000_000,
+			is_video: false,
+			is_group: true,
+			result: "missed".into(),
+			duration: 0,
+			call_link: String::new(),
+			participants: others.iter().map(|n| person(n)).collect(),
+		};
+		let caller = "asha@s.whatsapp.net";
+		let logs = vec![
+			call("4", caller, &["asha", "ravi"]),
+			call("3", caller, &["asha", "ravi"]),
+			call("2", caller, &["asha", "meera"]),
+			call("1", "family@g.us", &["asha", "ravi"]),
+		];
+		assert_eq!(logs[0].ad_hoc_targets(), ["asha@s.whatsapp.net", "ravi@s.whatsapp.net"]);
+		assert!(logs[3].ad_hoc_targets().is_empty());
+		assert!(call("0", caller, &["asha"]).ad_hoc_targets().is_empty());
+		let contacts = std::collections::HashMap::new();
+		let rows: Vec<Vec<String>> = group_recent_calls(&logs, &contacts, &[], "", CallFilter::Missed, true)
+			.into_iter()
+			.map(|g| g.ids)
+			.collect();
+		assert_eq!(rows, [vec!["4", "3"], vec!["2"], vec!["1"]]);
+	}
 
 	fn rows(text: &str) -> Vec<String> {
 		text.chars().map(String::from).collect()

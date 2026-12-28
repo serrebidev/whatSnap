@@ -2254,6 +2254,7 @@ pub(crate) fn refresh_calls_details_pane(s: &mut AppState, parts: &WindowParts) 
 					id: entry.id.clone(),
 					jid: entry.jid.clone(),
 					is_video: entry.is_video,
+					targets: entry.ad_hoc_targets(),
 				});
 			}
 		}
@@ -2320,6 +2321,7 @@ pub(crate) fn refresh_calls_details_pane(s: &mut AppState, parts: &WindowParts) 
 				id: entry.id.clone(),
 				jid: entry.jid.clone(),
 				is_video: entry.is_video,
+				targets: entry.ad_hoc_targets(),
 			});
 		}
 		let sel_call_id = cp
@@ -2452,6 +2454,9 @@ pub(crate) fn calls_detail_activated(state: &Rc<RefCell<AppState>>, parts: &Rc<W
 	let action = state.borrow().calls_detail_actions.get(idx).cloned();
 	match action {
 		Some(crate::CallDetailAction::JoinCall { call_id }) => join_group_call(state, parts, Some(call_id)),
+		Some(crate::CallDetailAction::CallLog { is_video, targets, .. }) if !targets.is_empty() => {
+			place_call_targets(state, parts, targets, is_video)
+		}
 		Some(crate::CallDetailAction::CallLog { jid, is_video, .. }) if !jid.is_empty() => {
 			call_contact(state, parts, jid, is_video)
 		}

@@ -329,10 +329,7 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 				if p.JID.IsEmpty() || acc.isOwnJID(p.JID) || acc.isOwnJID(p.PN) {
 					continue
 				}
-				if c.roster == nil {
-					c.roster = make(map[string]string)
-				}
-				c.roster[p.JID.ToNonAD().String()] = p.State
+				c.noteRoster(p.JID, p.State)
 			}
 		})
 		participants := make([]map[string]interface{}, 0, len(state.Participants))
@@ -543,7 +540,7 @@ func (acc *Account) initCallClient() {
 	acc.wa().AddEventHandler(acc.recordIncomingGroupCallJID)
 	acc.wa().AddEventHandler(acc.noteOwnDeviceReject)
 	acc.wa().AddEventHandler(acc.noteOfflineMissedCall)
-	acc.wa().AddEventHandler(acc.noteAcceptedElsewhereTerminate)
+	acc.wa().AddEventHandler(acc.noteElsewhereTerminate)
 	acc.wa().AddEventHandler(acc.noteOutgoingCallProgress)
 	acc.callClient = meowcaller.NewClient(acc.wa(), newCallDiagnosticsOptions()...)
 	acc.callClient.SetDualStreamScreenShare(dualStreamScreenShare.Load())
@@ -575,13 +572,20 @@ func (acc *Account) initCallClient() {
 		}
 		acc.activeCallsMutex.Unlock()
 
-		_, hasGroupState := call.GroupState()
+		groupState, hasGroupState := call.GroupState()
 		isGroupCall := hasGroupState || isGroupOffer || hasGroupJID
 		chatJID := call.Peer()
 		if hasGroupJID {
 			chatJID = groupJID
 		}
 		acc.trackLiveCall(call.ID(), chatJID, call.Peer(), true, call.IsVideo(), isGroupCall)
+		acc.updateLiveCall(call.ID(), func(c *liveCall) {
+			for _, p := range groupState.Participants {
+				if !p.JID.IsEmpty() && !acc.isOwnJID(p.JID) && !acc.isOwnJID(p.PN) {
+					c.noteRoster(p.JID, p.State)
+				}
+			}
+		})
 
 		payload := acc.incomingCallPayload(call, chatJID, groupJID, hasGroupJID, isGroupCall)
 		if alreadyOnACall {

@@ -427,19 +427,21 @@ pub(crate) fn open_conversation(state: &Rc<RefCell<AppState>>, parts: &Rc<Window
 				crate::ui_commands::calls::open_history(state, parts, jid);
 				return;
 			}
-			let is_video = {
+			let (is_video, targets) = {
 				let s = state.borrow();
 				s.filtered_call_ids
 					.get(idx)
 					.filter(|id| !id.is_empty())
 					.and_then(|id| s.call_logs.iter().find(|entry| entry.id.as_str() == id.as_str()))
-					.map(|entry| entry.is_video)
-					.unwrap_or(false)
+					.map(|entry| (entry.is_video, entry.ad_hoc_targets()))
+					.unwrap_or_default()
 			};
 			if let Some(call_id) =
 				crate::ui_commands::calls::joinable_call_for_chat(&state.borrow(), &jid).map(|c| c.call_id.clone())
 			{
 				crate::ui_commands::calls::join_group_call(state, parts, Some(call_id));
+			} else if !targets.is_empty() {
+				crate::ui_commands::calls::place_call_targets(state, parts, targets, is_video);
 			} else {
 				crate::ui_commands::calls::call_contact(state, parts, jid, is_video);
 			}

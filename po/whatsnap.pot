@@ -824,6 +824,12 @@ msgstr ""
 msgid "1 option"
 msgstr ""
 
+msgid "1 person is on a video call"
+msgstr ""
+
+msgid "1 person is on a voice call"
+msgstr ""
+
 msgid "1 person reacted with {}"
 msgstr ""
 
@@ -10137,6 +10143,12 @@ msgid "{} online"
 msgstr ""
 
 msgid "{} options"
+msgstr ""
+
+msgid "{} people are on a video call"
+msgstr ""
+
+msgid "{} people are on a voice call"
 msgstr ""
 
 msgid "{} people are typing..."

@@ -36,9 +36,74 @@ func (acc *Account) watchJoinableCalls(client *meowcaller.Client) {
 		calls := acc.joinableCallEvent(list)
 		acc.joinableCallsMu.Lock()
 		acc.joinableCalls = calls
+		acc.saveJoinableCalls(list)
 		acc.joinableCallsMu.Unlock()
 		acc.broadcastEvent("call_joinable", map[string]interface{}{"calls": calls})
 	})
+	// As in WA Web, the calls that were going on when the app closed are back
+	// at once; the check once we're connected drops the ones that are over.
+	if saved := acc.loadJoinableCalls(); len(saved) > 0 {
+		client.RestoreJoinableCalls(saved)
+	}
+}
+
+func (acc *Account) saveJoinableCalls(list []meowcaller.JoinableCall) {
+	if acc.db == nil {
+		return
+	}
+	tx, err := acc.db.Begin()
+	if err != nil {
+		log.Printf("Couldn't save the ongoing calls: %v", err)
+		return
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`DELETE FROM joinable_calls`)
+	for _, c := range list {
+		if err != nil {
+			break
+		}
+		_, err = tx.Exec(`INSERT INTO joinable_calls (call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.CallID, c.Creator.String(), c.GroupJID.String(), boolToInt(c.Video), c.Connected, c.Seen.Unix(), boolToInt(c.VoiceChat), c.Phash)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		log.Printf("Couldn't save the ongoing calls: %v", err)
+	}
+}
+
+func (acc *Account) loadJoinableCalls() []meowcaller.JoinableCall {
+	if acc.db == nil {
+		return nil
+	}
+	rows, err := acc.db.Query(`SELECT call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash FROM joinable_calls`)
+	if err != nil {
+		log.Printf("Couldn't load the ongoing calls: %v", err)
+		return nil
+	}
+	defer rows.Close()
+	var list []meowcaller.JoinableCall
+	for rows.Next() {
+		var c meowcaller.JoinableCall
+		var creator, group string
+		var video, voiceChat int
+		var seen int64
+		if rows.Scan(&c.CallID, &creator, &group, &video, &c.Connected, &seen, &voiceChat, &c.Phash) != nil {
+			continue
+		}
+		if c.Creator, err = types.ParseJID(creator); err != nil {
+			continue
+		}
+		if group != "" {
+			if c.GroupJID, err = types.ParseJID(group); err != nil {
+				continue
+			}
+		}
+		c.Video, c.VoiceChat, c.Seen = video == 1, voiceChat == 1, time.Unix(seen, 0)
+		list = append(list, c)
+	}
+	return list
 }
 
 // ongoingCallRecheckInterval is WA Web's periodic recheck of the group

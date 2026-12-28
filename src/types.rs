@@ -778,12 +778,32 @@ pub(crate) struct CallLogParticipant {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CallDetailAction {
 	None,
-	CallLog { id: String, jid: String, is_video: bool },
-	JoinCall { call_id: String },
-	Participant { jid: String, name: String },
-	CallLink { url: String, is_video: bool },
-	CopyText { value: String, spoken: String },
-	SaveContact { name: String, phone: String },
+	/// Everyone to ring again for a group call without a group; empty otherwise.
+	CallLog {
+		id: String,
+		jid: String,
+		is_video: bool,
+		targets: Vec<String>,
+	},
+	JoinCall {
+		call_id: String,
+	},
+	Participant {
+		jid: String,
+		name: String,
+	},
+	CallLink {
+		url: String,
+		is_video: bool,
+	},
+	CopyText {
+		value: String,
+		spoken: String,
+	},
+	SaveContact {
+		name: String,
+		phone: String,
+	},
 }
 
 #[allow(dead_code)]
@@ -802,6 +822,18 @@ pub(crate) struct CallLogEntry {
 	pub(crate) duration: i64,
 	pub(crate) call_link: String,
 	pub(crate) participants: Vec<CallLogParticipant>,
+}
+
+impl CallLogEntry {
+	/// A group call of several people with no group behind it, which WhatsApp
+	/// names after everyone who was in it or invited.
+	pub(crate) fn is_ad_hoc_group(&self) -> bool {
+		self.is_group && !self.jid.ends_with("@g.us") && self.call_link.is_empty() && self.participants.len() > 1
+	}
+
+	pub(crate) fn ad_hoc_targets(&self) -> Vec<String> {
+		if self.is_ad_hoc_group() { self.participants.iter().map(|p| p.jid.clone()).collect() } else { Vec::new() }
+	}
 }
 
 #[allow(dead_code)]
