@@ -116,7 +116,8 @@ static RICH_PREFIX_TEXTS: [&str; 11] = [
 ];
 
 /// Error and status messages said exactly like this.
-static BACKEND_TEXTS: [&str; 132] = [
+static BACKEND_TEXTS: [&str; 133] = [
+	"WhatsApp didn't confirm that the ringing stopped.",
 	"Invalid call link",
 	"This call is full.",
 	"Please update WhatsApp to join this call.",

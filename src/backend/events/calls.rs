@@ -416,6 +416,16 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 				announce_call(parts, &message, Priority::High);
 			}
 		}
+		"call_participant_ring_stopped" => {
+			if let Some(data) = val.get("data") {
+				let call_id = data.get("call_id").and_then(|c| c.as_str()).unwrap_or("");
+				if state.borrow().active_call_id.as_deref() != Some(call_id) {
+					return true;
+				}
+				let name = data.get("name").and_then(|n| n.as_str()).unwrap_or_else(|| crate::i18n::tr("Contact"));
+				announce_call(parts, &crate::i18n::tr_fmt("Stopped ringing {}.", &[&name]), Priority::High);
+			}
+		}
 		"call_participants" => {
 			if let Some(data) = val.get("data") {
 				let call_id = data.get("call_id").and_then(|c| c.as_str()).unwrap_or("");

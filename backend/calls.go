@@ -1183,10 +1183,27 @@ func addParticipantErrorMessage(err error, name string) string {
 	return "Couldn't add " + name + ": " + msg
 }
 
+// stoppingRings holds the people whose ringing is being stopped, by call and
+// JID, until WhatsApp answers.
+var stoppingRings sync.Map
+
+// stopRingingErrorMessage is what to tell the user, or nothing if the person
+// joined instead: that is announced on its own.
+func stopRingingErrorMessage(err error) string {
+	switch {
+	case errors.Is(err, meowcaller.ErrParticipantAnswered):
+		return ""
+	case errors.Is(err, meowcaller.ErrStopRingingUnconfirmed):
+		return "WhatsApp didn't confirm that the ringing stopped."
+	}
+	return "Couldn't stop ringing: " + err.Error()
+}
+
 func (acc *Account) handleStopRingingParticipant(data []byte) {
 	var req struct {
 		CallID string `json:"call_id"`
 		JID    string `json:"jid"`
+		Name   string `json:"name"`
 	}
 	if err := json.Unmarshal(data, &req); err != nil {
 		return
@@ -1195,13 +1212,28 @@ func (acc *Account) handleStopRingingParticipant(data []byte) {
 	if call == nil {
 		return
 	}
+	key := req.CallID + "|" + req.JID
+	if _, waiting := stoppingRings.LoadOrStore(key, true); waiting {
+		// Holding Enter repeats the key while WhatsApp hasn't answered yet.
+		return
+	}
 	go func() {
-		if err := call.StopRinging(context.Background(), req.JID); err != nil {
-			log.Println("Failed to stop ringing participant:", err)
+		defer stoppingRings.Delete(key)
+		err := call.StopRinging(context.Background(), req.JID)
+		if err == nil {
+			acc.broadcastEvent("call_participant_ring_stopped", map[string]string{
+				"call_id": req.CallID,
+				"jid":     req.JID,
+				"name":    req.Name,
+			})
+			return
+		}
+		log.Println("Failed to stop ringing participant:", err)
+		if message := stopRingingErrorMessage(err); message != "" {
 			acc.broadcastEvent("call_participant_add_failed", map[string]string{
 				"call_id": req.CallID,
 				"jid":     req.JID,
-				"message": "Couldn't stop ringing: " + err.Error(),
+				"message": message,
 			})
 		}
 	}()

@@ -156,8 +156,7 @@ fn ringable_person(s: &AppState, parts: &WindowParts) -> Option<PersonRow> {
 	selected_row(s, parts).filter(|r| r.ringable)
 }
 
-/// Someone being rung right now: the same button stops ringing them (WA's
-/// cancel_offer).
+/// Someone being rung right now: the same button stops ringing them.
 fn ringing_person(s: &AppState, parts: &WindowParts) -> Option<PersonRow> {
 	if s.incoming_call_caller.is_some() {
 		return None;
@@ -201,9 +200,12 @@ pub(crate) fn ring_person(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>
 	let s = state.borrow();
 	let Some(call_id) = s.active_call_id.clone() else { return };
 	if let Some(person) = ringing_person(&s, parts) {
-		send(&s, "stop_ringing_call_participant", serde_json::json!({ "call_id": call_id, "jid": person.jid }));
-		drop(s);
-		announce_call(parts, &crate::i18n::tr_fmt("Stopped ringing {}.", &[&person.name]), Priority::High);
+		send(
+			&s,
+			"stop_ringing_call_participant",
+			serde_json::json!({ "call_id": call_id, "jid": person.jid, "name": person.name }),
+		);
+		// "Stopped ringing" is said once WhatsApp confirmed it.
 		return;
 	}
 	let Some(person) = ringable_person(&s, parts) else {

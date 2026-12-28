@@ -8897,6 +8897,9 @@ msgstr ""
 msgid "WhatsApp Name"
 msgstr ""
 
+msgid "WhatsApp didn't confirm that the ringing stopped."
+msgstr ""
+
 msgid "WhatsApp doesn't allow Nobody for Groups privacy."
 msgstr ""
 

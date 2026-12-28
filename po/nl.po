@@ -11256,3 +11256,6 @@ msgstr ""
 
 msgid "Show calls separately"
 msgstr ""
+
+msgid "WhatsApp didn't confirm that the ringing stopped."
+msgstr ""

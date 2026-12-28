@@ -51,8 +51,8 @@ require (
 	lukechampine.com/adiantum v1.1.1 // indirect
 )
 
-replace go.mau.fi/whatsmeow => github.com/aryanchoudharypro/whatsmeow v0.0.0-20261225093241-adcd5c925f09
+replace go.mau.fi/whatsmeow => github.com/aryanchoudharypro/whatsmeow v0.0.0-20261228153827-e917d998eec0
 
-replace github.com/purpshell/meowcaller => github.com/aryanchoudharypro/meowcaller v0.0.0-20261227074209-3a782f565364
+replace github.com/purpshell/meowcaller => github.com/aryanchoudharypro/meowcaller v0.0.0-20261228155101-0de29d60b349
 
 replace go.mau.fi/libsignal => ./third_party/libsignal

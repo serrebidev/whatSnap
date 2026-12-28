@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
+	"github.com/purpshell/meowcaller"
 	"github.com/purpshell/meowcaller/signaling"
 )
 
@@ -32,5 +35,17 @@ func TestPeerVideoEventMapsOnlyAnnouncableStates(t *testing.T) {
 				t.Errorf("peerVideoEvent(%d) = %q, want %q", tc.raw, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStopRingingErrorMessage(t *testing.T) {
+	for want, err := range map[string]error{
+		"": meowcaller.ErrParticipantAnswered,
+		"WhatsApp didn't confirm that the ringing stopped.": fmt.Errorf("wrapped: %w", meowcaller.ErrStopRingingUnconfirmed),
+		"Couldn't stop ringing: refused":                    errors.New("refused"),
+	} {
+		if got := stopRingingErrorMessage(err); got != want {
+			t.Errorf("stopRingingErrorMessage(%v) = %q, want %q", err, got, want)
+		}
 	}
 }
