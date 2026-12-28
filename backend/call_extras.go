@@ -35,9 +35,43 @@ func (acc *Account) activeCall(callID string) *meowcaller.Call {
 
 func (acc *Account) callPersonName(jid, pn types.JID) string {
 	if !pn.IsEmpty() {
-		return acc.resolveDisplayName(pn)
+		return acc.callDisplayName(pn)
 	}
-	return acc.resolveDisplayName(acc.preferPN(jid))
+	return acc.callDisplayName(acc.preferPN(jid))
+}
+
+// callDisplayName is resolveDisplayName, but for someone known only by LID it
+// gives WA Web's placeholder instead of the raw ID. The server leaves out the
+// number of a person someone else added until they join.
+func (acc *Account) callDisplayName(jid types.JID) string {
+	// Source of truth: WA Web WAWebWidFormat.getUnknownUserOrNumber
+	jid = jid.ToNonAD()
+	name := acc.resolveDisplayName(jid)
+	if jid.Server != types.HiddenUserServer || name != jid.String() {
+		return name
+	}
+	if acc.usernameDisplayEnabled() {
+		return "Unknown user"
+	}
+	return "Unknown number"
+}
+
+// learnCallNumber keeps the phone number the server gave for someone in a
+// call, so they have a name or number in the rest of the app too.
+func (acc *Account) learnCallNumber(lid, pn types.JID) {
+	if lid.Server != types.HiddenUserServer || pn.Server != types.DefaultUserServer || lid.User == "" || pn.User == "" {
+		return
+	}
+	client := acc.wa()
+	if client == nil || client.Store == nil || client.Store.LIDs == nil {
+		return
+	}
+	lid, pn = lid.ToNonAD(), pn.ToNonAD()
+	ctx := context.Background()
+	if known, err := client.Store.LIDs.GetPNForLID(ctx, lid); err == nil && known.User == pn.User {
+		return
+	}
+	client.StoreLIDPNMapping(ctx, lid, pn)
 }
 
 func (acc *Account) callJoinerName(jid, pn types.JID, pushName string, guest bool) string {

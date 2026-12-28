@@ -305,22 +305,25 @@ func (acc *Account) attachCallHandlers(call *meowcaller.Call) {
 	})
 	call.OnInviteRefused(func(user types.JID, code string) {
 		log.Println("Server refused the call invite for", user, "code", code)
-		message := "Couldn't add " + acc.resolveDisplayName(user) + ": WhatsApp didn't let this call reach them."
+		message := "Couldn't add " + acc.callDisplayName(user) + ": WhatsApp didn't let this call reach them."
 		switch code {
 		case meowcaller.InviteUnanswered:
-			message = "Couldn't add " + acc.resolveDisplayName(user) + ": WhatsApp didn't answer. Try again."
+			message = "Couldn't add " + acc.callDisplayName(user) + ": WhatsApp didn't answer. Try again."
 		case "427":
 			// WA Web's NackGroupCallNotEnabled dialog (WAWebVoipNackHandlers).
-			message = acc.resolveDisplayName(user) + " can't join WhatsApp group calls right now."
+			message = acc.callDisplayName(user) + " can't join WhatsApp group calls right now."
 		}
 		acc.broadcastEvent("call_participant_add_failed", map[string]string{
 			"call_id": call.ID(),
 			"jid":     user.String(),
-			"name":    acc.resolveDisplayName(user),
+			"name":    acc.callDisplayName(user),
 			"message": message,
 		})
 	})
 	call.OnGroupState(func(state meowcaller.GroupCallState) {
+		for _, p := range state.Participants {
+			acc.learnCallNumber(p.JID, p.PN)
+		}
 		acc.updateLiveCall(call.ID(), func(c *liveCall) {
 			if len(state.Participants) > 1 {
 				c.group = true
@@ -1133,7 +1136,7 @@ func (acc *Account) handleAddParticipant(data []byte) {
 	call, exists := acc.activeCalls[req.CallID]
 	acc.activeCallsMutex.Unlock()
 
-	name := acc.resolveDisplayName(parsedJID)
+	name := acc.callDisplayName(parsedJID)
 	fail := func(message string) {
 		acc.broadcastEvent("call_participant_add_failed", map[string]string{
 			"call_id": req.CallID,

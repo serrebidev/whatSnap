@@ -201,6 +201,7 @@ func (acc *Account) noteOfflineMissedCall(evt interface{}) {
 	}
 	if offer.Group != nil {
 		for _, p := range offer.Group.Participants {
+			acc.learnCallNumber(p.JID, p.PN)
 			c.noteRoster(p.JID, p.State)
 		}
 	}

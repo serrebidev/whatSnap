@@ -14,6 +14,16 @@ pub(crate) fn get_status_rank(s: &str) -> i32 {
 	}
 }
 
+/// The backend's placeholder for someone whose name and number aren't known, in
+/// the app language; any other name as it is.
+pub(crate) fn translate_unknown_person(name: &str) -> String {
+	match name {
+		"Unknown user" => crate::i18n::tr("Unknown user").to_string(),
+		"Unknown number" => crate::i18n::tr("Unknown number").to_string(),
+		_ => name.to_string(),
+	}
+}
+
 pub(crate) fn parse_call_participants(data: &serde_json::Value) -> Vec<CallParticipant> {
 	let Some(list) = data.get("participants").and_then(|p| p.as_array()) else {
 		return Vec::new();
@@ -25,7 +35,7 @@ pub(crate) fn parse_call_participants(data: &serde_json::Value) -> Vec<CallParti
 				.get("name")
 				.and_then(|v| v.as_str())
 				.filter(|n| !n.is_empty())
-				.map(|n| n.to_string())
+				.map(translate_unknown_person)
 				.unwrap_or_else(|| crate::ui::contact_picker::display_name_for_jid(&jid));
 			let state = p.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
 			let muted = p.get("muted").and_then(|v| v.as_bool()).unwrap_or(false);

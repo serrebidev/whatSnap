@@ -116,7 +116,8 @@ static RICH_PREFIX_TEXTS: [&str; 11] = [
 ];
 
 /// Error and status messages said exactly like this.
-static BACKEND_TEXTS: [&str; 133] = [
+static BACKEND_TEXTS: [&str; 134] = [
+	"Windows is blocking the camera. In Windows Settings, open Privacy & security, Camera, and turn on camera access and \"Let desktop apps access your camera\".",
 	"WhatsApp didn't confirm that the ringing stopped.",
 	"Invalid call link",
 	"This call is full.",

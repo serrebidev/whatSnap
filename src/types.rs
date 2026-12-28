@@ -398,6 +398,8 @@ pub enum UiCommand {
 	SetCallInputDevice(Option<String>),
 	SetCallOutputDevice(Option<String>),
 	SetCallCameraDevice(Option<String>),
+	/// The camera opened and is about to send its first picture.
+	CameraStarted,
 	CameraFailed(String),
 	ScreenShareFailed(String),
 	/// The shared screen started (`true`) or stopped coming out completely
@@ -910,6 +912,8 @@ pub(crate) struct CallVideo {
 	/// Who has the camera on in a group call, by JID.
 	pub(crate) group_cameras: std::collections::HashSet<String>,
 	pub(crate) local_camera_on: bool,
+	/// The camera is still opening: the others haven't been told it is on.
+	pub(crate) camera_starting: bool,
 	/// Whether we're sharing the screen. Over the call's one video stream
 	/// this and `local_camera_on` are never both true; a dual-stream share
 	/// (`screen_send`) leaves the camera as it was.

@@ -55,10 +55,18 @@ pub(crate) struct JoinableCall {
 	pub call_id: String,
 	pub group_jid: String,
 	pub creator_name: String,
+	/// Who is in it, for a call with no group behind it.
+	pub people: Vec<String>,
 	pub video: bool,
 	pub connected: u64,
 	/// A group voice chat rather than a call that rang.
 	pub voice_chat: bool,
+}
+
+impl JoinableCall {
+	pub(crate) fn people_text(&self) -> String {
+		crate::calls::helpers::join_names(&self.people.iter().map(String::as_str).collect::<Vec<_>>())
+	}
 }
 
 pub(crate) const JOIN_ROW_PREFIX: &str = "join:";
@@ -73,10 +81,12 @@ pub(crate) fn joinable_call_label(s: &AppState, call: &JoinableCall) -> String {
 	};
 	let place = match s.contacts.get(&call.group_jid) {
 		Some(name) if !call.group_jid.is_empty() => crate::i18n::tr_fmt(" in {}", &[name]),
+		_ if !call.people.is_empty() => crate::i18n::tr_fmt(" with {}", &[&call.people_text()]),
 		_ if !call.creator_name.is_empty() => crate::i18n::tr_fmt(" started by {}", &[&call.creator_name]),
 		_ => String::new(),
 	};
 	let people = match call.connected {
+		_ if !call.people.is_empty() && call.group_jid.is_empty() => String::new(),
 		0 => String::new(),
 		1 => crate::i18n::tr(", 1 person in it").to_string(),
 		n => crate::i18n::tr_fmt(", {} people in it", &[&n]),
@@ -178,6 +188,17 @@ pub(crate) fn on_joinable_calls(state: &Rc<RefCell<AppState>>, parts: &Rc<Window
 					call_id: c.get("call_id").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
 					group_jid: c.get("group_jid").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
 					creator_name: c.get("creator_name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+					people: c
+						.get("people")
+						.and_then(|v| v.as_array())
+						.map(|names| {
+							names
+								.iter()
+								.filter_map(|n| n.as_str())
+								.map(crate::calls::helpers::translate_unknown_person)
+								.collect()
+						})
+						.unwrap_or_default(),
 					video: c.get("video").and_then(|v| v.as_bool()).unwrap_or(false),
 					connected: c.get("connected").and_then(|v| v.as_u64()).unwrap_or(0),
 					voice_chat: c.get("voice_chat").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -230,7 +251,7 @@ pub(crate) fn join_group_call(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPa
 	});
 	let _ = s.ws_tx.send(msg.to_string());
 	drop(s);
-	open_group_call_window(state, parts, &call.group_jid, call.video, call.voice_chat, false);
+	open_group_call_window(state, parts, &call.group_jid, &call.people_text(), call.video, call.voice_chat, false);
 }
 
 /// Starts a voice chat in the open group, or joins the one already going on there.
@@ -252,7 +273,7 @@ pub(crate) fn start_voice_chat(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowP
 	let msg = serde_json::json!({ "action": "start_voice_chat", "data": { "group_jid": jid } });
 	let _ = s.ws_tx.send(msg.to_string());
 	drop(s);
-	open_group_call_window(state, parts, &jid, false, true, true);
+	open_group_call_window(state, parts, &jid, "", false, true, true);
 }
 
 /// Waves to the group from the voice chat we are in, so members get a "wants to talk now" notice.
@@ -269,6 +290,7 @@ fn open_group_call_window(
 	state: &Rc<RefCell<AppState>>,
 	parts: &Rc<WindowParts>,
 	group_jid: &str,
+	people: &str,
 	video: bool,
 	voice_chat: bool,
 	starting: bool,
@@ -277,14 +299,20 @@ fn open_group_call_window(
 	s.call_voice_chat = voice_chat;
 	s.call_placing = true;
 	s.call_pending_cancel = false;
-	let group_name = s.contacts.get(group_jid).cloned().unwrap_or_else(|| group_jid.to_string());
+	let ad_hoc_group = group_jid.is_empty();
+	let group_name = match s.contacts.get(group_jid) {
+		Some(name) if !ad_hoc_group => name.clone(),
+		_ if !people.is_empty() => people.to_string(),
+		_ if ad_hoc_group => crate::i18n::tr("Group call").to_string(),
+		_ => group_jid.to_string(),
+	};
 	s.call_is_incoming = false;
 	s.call_peer_name = group_name.clone();
 	s.call_start_muted = s.settings.call_start_muted;
 	s.call_connected_segment_start = None;
 	s.call_connected_duration = std::time::Duration::ZERO;
 	s.call_is_reconnecting = false;
-	s.call_video = CallVideo { video_call: video, ..Default::default() };
+	s.call_video = CallVideo { video_call: video, ad_hoc_group, ..Default::default() };
 	s.call_peer_is_saved = true;
 	let status = crate::i18n::tr(match (voice_chat, starting) {
 		(true, true) => "Starting voice chat...",
@@ -294,6 +322,8 @@ fn open_group_call_window(
 	let c = &parts.call_parts;
 	let win_title = if voice_chat {
 		crate::i18n::tr_fmt("Voice chat in {}", &[&group_name])
+	} else if ad_hoc_group && !people.is_empty() {
+		crate::calls::helpers::ad_hoc_group_call_title(video, &group_name)
 	} else {
 		crate::calls::helpers::format_call_window_title(false, true, video, &group_name, true, None)
 	};
@@ -1087,7 +1117,10 @@ pub(crate) fn toggle_camera(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPart
 	if s.call_video.local_camera_on {
 		s.active_call_video_send = None;
 		s.call_video.local_camera_on = false;
-		send_call_toggle(&s, "set_video", &call_id, false);
+		// One that never got to open was never announced.
+		if !std::mem::take(&mut s.call_video.camera_starting) {
+			send_call_toggle(&s, "set_video", &call_id, false);
+		}
 		parts.call_parts.camera_btn.set_label(crate::i18n::tr("Turn camera on"));
 		let stopped_sharing = if s.call_video.local_screen_on {
 			s.call_video.local_screen_on = false;
@@ -1140,13 +1173,39 @@ pub(crate) fn toggle_camera(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPart
 		send_call_toggle(&s, "set_screen_share", &call_id, false);
 		parts.call_parts.screen_btn.set_label(crate::i18n::tr("Share screen"));
 	} else {
-		send_call_toggle(&s, "set_video", &call_id, true);
+		s.call_video.camera_starting = true;
 	}
 	parts.call_parts.camera_btn.set_label(crate::i18n::tr("Turn camera off"));
+	if !was_sharing {
+		drop(s);
+		announce_call(parts, crate::i18n::tr("Starting the camera..."), Priority::High);
+		return;
+	}
+	show_as_video_call(&mut s, parts);
+	drop(s);
+	announce_call(parts, &local_screen_share_announcement(false, None, true), Priority::High);
+}
+
+/// The camera opened: only now are the others told. A camera that then fails
+/// would turn everyone's voice call into a video call with nothing to show.
+pub(crate) fn camera_started(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowParts>) {
+	let mut s = state.borrow_mut();
+	if !s.call_video.local_camera_on || !std::mem::take(&mut s.call_video.camera_starting) {
+		return;
+	}
+	let Some(call_id) = s.active_call_id.clone() else { return };
+	send_call_toggle(&s, "set_video", &call_id, true);
+	show_as_video_call(&mut s, parts);
+	drop(s);
+	announce_call(parts, local_camera_announcement(true), Priority::High);
+}
+
+/// Our camera is on, so the call window shows a video call.
+fn show_as_video_call(s: &mut AppState, parts: &Rc<WindowParts>) {
 	if !s.call_video.video_call {
 		s.call_video.video_call = true;
 		s.call_video.is_video = true;
-		show_screen_share_controls(&s, parts);
+		show_screen_share_controls(s, parts);
 	}
 	let is_group = s.call_participants.len() > 1 || s.call_video.peer_name.is_none();
 	let name = s.call_peer_name.clone();
@@ -1167,14 +1226,7 @@ pub(crate) fn toggle_camera(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPart
 	);
 	let running_info = s.call_info_with_waiting(running_info);
 	parts.call_parts.caller_info.set_value(&running_info);
-	crate::calls::helpers::show_call_device_combos(&s, parts);
-	drop(s);
-	let message = if was_sharing {
-		local_screen_share_announcement(false, None, true)
-	} else {
-		local_camera_announcement(true).to_string()
-	};
-	announce_call(parts, &message, Priority::High);
+	crate::calls::helpers::show_call_device_combos(s, parts);
 }
 
 pub(crate) fn send_call_options(s: &AppState) {
@@ -1290,7 +1342,8 @@ pub(crate) fn toggle_screen_share(state: &Rc<RefCell<AppState>>, parts: &Rc<Wind
 	s.call_video.local_screen_on = true;
 	s.call_video.local_camera_on = false;
 	s.call_video.camera_before_share = camera_was_on;
-	if !camera_was_on {
+	let camera_unannounced = std::mem::take(&mut s.call_video.camera_starting);
+	if !camera_was_on || camera_unannounced {
 		send_call_toggle(&s, "set_video", &call_id, true);
 	}
 	send_call_toggle(&s, "set_screen_share", &call_id, true);
@@ -1613,7 +1666,8 @@ pub(crate) fn camera_failed(state: &Rc<RefCell<AppState>>, parts: &Rc<WindowPart
 	}
 	s.active_call_video_send = None;
 	s.call_video.local_camera_on = false;
-	if let Some(call_id) = s.active_call_id.clone() {
+	let announced = !std::mem::take(&mut s.call_video.camera_starting);
+	if let Some(call_id) = s.active_call_id.clone().filter(|_| announced) {
 		send_call_toggle(&s, "set_video", &call_id, false);
 	}
 	parts.call_parts.camera_btn.set_label(crate::i18n::tr("Turn camera on"));

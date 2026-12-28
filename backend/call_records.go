@@ -84,6 +84,7 @@ func (acc *Account) ensureCallRecords() error {
 	)`); err != nil {
 		return err
 	}
+	acc.db.Exec(`ALTER TABLE joinable_calls ADD COLUMN others TEXT DEFAULT ''`)
 	acc.db.Exec(`CREATE INDEX IF NOT EXISTS idx_call_records_ts ON call_records (timestamp DESC)`)
 	acc.db.Exec(`CREATE INDEX IF NOT EXISTS idx_call_records_jid ON call_records (jid)`)
 	_, err := acc.db.Exec(`INSERT OR IGNORE INTO call_records (call_id, jid, from_me, is_video, is_group, text, timestamp)
@@ -196,7 +197,7 @@ func (acc *Account) nameResolver() func(string) string {
 		}
 		n := jidStr
 		if parsed, err := types.ParseJID(jidStr); err == nil {
-			n = acc.resolveDisplayName(parsed)
+			n = acc.callDisplayName(parsed)
 		}
 		names[jidStr] = n
 		return n

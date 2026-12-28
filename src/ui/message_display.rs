@@ -795,6 +795,7 @@ pub(crate) fn apply_chat_filter(s: &mut AppState, parts: &crate::ui::window::Win
 					.get(&c.group_jid)
 					.filter(|n| !n.is_empty())
 					.cloned()
+					.or_else(|| (!c.people.is_empty()).then(|| c.people_text()))
 					.or_else(|| (!c.creator_name.is_empty()).then(|| c.creator_name.clone()))
 					.unwrap_or_else(|| crate::i18n::tr("Group call").to_string());
 				if call_matches_query(&call_query, &lower_query, &title, None, Some(&label)) {

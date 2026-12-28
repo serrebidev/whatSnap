@@ -89,6 +89,9 @@ msgstr ""
 msgid " votes in all"
 msgstr ""
 
+msgid " with {}"
+msgstr ""
+
 msgid " {} couldn't be saved."
 msgstr ""
 
@@ -7634,6 +7637,9 @@ msgstr ""
 msgid "Starting group call with {}"
 msgstr ""
 
+msgid "Starting the camera..."
+msgstr ""
+
 msgid "Starting voice chat..."
 msgstr ""
 
@@ -8432,6 +8438,12 @@ msgstr ""
 msgid "Unknown member"
 msgstr ""
 
+msgid "Unknown number"
+msgstr ""
+
+msgid "Unknown user"
+msgstr ""
+
 msgid "Unlock"
 msgstr ""
 
@@ -9003,6 +9015,9 @@ msgid "Windows couldn't keep the transcription API key in Credential Manager."
 msgstr ""
 
 msgid "Windows default"
+msgstr ""
+
+msgid "Windows is blocking the camera. In Windows Settings, open Privacy & security, Camera, and turn on camera access and \"Let desktop apps access your camera\"."
 msgstr ""
 
 msgid "Work"

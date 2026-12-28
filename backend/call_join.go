@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/purpshell/meowcaller"
@@ -19,10 +20,18 @@ func (acc *Account) joinableCallEvent(list []meowcaller.JoinableCall) []map[stri
 		if c.VoiceChat && !voiceChats {
 			continue
 		}
+		// A call with no group behind it goes by the people in it.
+		people := []string{}
+		if c.GroupJID.IsEmpty() {
+			for _, other := range c.Others {
+				people = append(people, acc.callDisplayName(other))
+			}
+		}
 		calls = append(calls, map[string]interface{}{
+			"people":       people,
 			"call_id":      c.CallID,
 			"group_jid":    c.GroupJID.String(),
-			"creator_name": acc.resolveDisplayName(c.Creator),
+			"creator_name": acc.callDisplayName(c.Creator),
 			"video":        c.Video,
 			"connected":    c.Connected,
 			"voice_chat":   c.VoiceChat,
@@ -62,8 +71,8 @@ func (acc *Account) saveJoinableCalls(list []meowcaller.JoinableCall) {
 		if err != nil {
 			break
 		}
-		_, err = tx.Exec(`INSERT INTO joinable_calls (call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.CallID, c.Creator.String(), c.GroupJID.String(), boolToInt(c.Video), c.Connected, c.Seen.Unix(), boolToInt(c.VoiceChat), c.Phash)
+		_, err = tx.Exec(`INSERT INTO joinable_calls (call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash, others) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.CallID, c.Creator.String(), c.GroupJID.String(), boolToInt(c.Video), c.Connected, c.Seen.Unix(), boolToInt(c.VoiceChat), c.Phash, joinJIDs(c.Others))
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -77,7 +86,7 @@ func (acc *Account) loadJoinableCalls() []meowcaller.JoinableCall {
 	if acc.db == nil {
 		return nil
 	}
-	rows, err := acc.db.Query(`SELECT call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash FROM joinable_calls`)
+	rows, err := acc.db.Query(`SELECT call_id, creator, group_jid, is_video, connected, seen, voice_chat, phash, others FROM joinable_calls`)
 	if err != nil {
 		log.Printf("Couldn't load the ongoing calls: %v", err)
 		return nil
@@ -86,10 +95,10 @@ func (acc *Account) loadJoinableCalls() []meowcaller.JoinableCall {
 	var list []meowcaller.JoinableCall
 	for rows.Next() {
 		var c meowcaller.JoinableCall
-		var creator, group string
+		var creator, group, others string
 		var video, voiceChat int
 		var seen int64
-		if rows.Scan(&c.CallID, &creator, &group, &video, &c.Connected, &seen, &voiceChat, &c.Phash) != nil {
+		if rows.Scan(&c.CallID, &creator, &group, &video, &c.Connected, &seen, &voiceChat, &c.Phash, &others) != nil {
 			continue
 		}
 		if c.Creator, err = types.ParseJID(creator); err != nil {
@@ -100,10 +109,40 @@ func (acc *Account) loadJoinableCalls() []meowcaller.JoinableCall {
 				continue
 			}
 		}
+		for _, other := range strings.Fields(others) {
+			if jid, err := types.ParseJID(other); err == nil {
+				c.Others = append(c.Others, jid)
+			}
+		}
 		c.Video, c.VoiceChat, c.Seen = video == 1, voiceChat == 1, time.Unix(seen, 0)
 		list = append(list, c)
 	}
 	return list
+}
+
+func joinJIDs(jids []types.JID) string {
+	parts := make([]string, len(jids))
+	for i, jid := range jids {
+		parts[i] = jid.String()
+	}
+	return strings.Join(parts, " ")
+}
+
+// recordedCallChat is who or what the Calls tab lists a call under; empty when
+// it has no entry yet.
+func (acc *Account) recordedCallChat(callID string) types.JID {
+	if acc.db == nil {
+		return types.EmptyJID
+	}
+	var raw string
+	if acc.db.QueryRow(`SELECT jid FROM call_records WHERE call_id = ?`, callID).Scan(&raw) != nil {
+		return types.EmptyJID
+	}
+	jid, err := types.ParseJID(raw)
+	if err != nil {
+		return types.EmptyJID
+	}
+	return jid
 }
 
 // ongoingCallRecheckInterval is WA Web's periodic recheck of the group
@@ -185,6 +224,9 @@ func (acc *Account) handleJoinGroupCall(raw json.RawMessage) {
 		chat := call.Peer()
 		if !groupJID.IsEmpty() {
 			chat = groupJID
+		} else if before := acc.recordedCallChat(call.ID()); !before.IsEmpty() {
+			// Back in a call we left: it stays the same entry in the Calls tab.
+			chat = before
 		}
 		acc.trackLiveCall(call.ID(), chat, types.EmptyJID, incoming, data.Video, true)
 		if voiceChat {
@@ -281,7 +323,7 @@ func (acc *Account) watchWaves(client *meowcaller.Client) {
 		acc.broadcastEvent("voice_chat_wave", map[string]interface{}{
 			"call_id":     w.CallID,
 			"group_jid":   w.GroupJID.String(),
-			"sender_name": acc.resolveDisplayName(w.Sender),
+			"sender_name": acc.callDisplayName(w.Sender),
 			"voice_chat":  w.VoiceChat,
 		})
 	})

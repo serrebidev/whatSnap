@@ -198,6 +198,9 @@ pub(crate) fn log_line(msg: &str) {
 	}
 }
 
+/// Translated by `i18n::translate_backend_message`.
+pub const CAMERA_BLOCKED: &str = "Windows is blocking the camera. In Windows Settings, open Privacy & security, Camera, and turn on camera access and \"Let desktop apps access your camera\".";
+
 pub struct CallVideoSendState {
 	stop: Arc<AtomicBool>,
 	preferred_device: Arc<Mutex<Option<String>>>,
@@ -280,6 +283,9 @@ fn run(
 				if matches!(source, VideoSource::Screen(_)) {
 					log_line("Screen share session open");
 				}
+				if !ever_opened && matches!(source, VideoSource::Camera) && !stop.load(Ordering::Relaxed) {
+					let _ = ui_tx.send(crate::UiCommand::CameraStarted);
+				}
 				ever_opened = true;
 				encode_loop(&mut session, &stop, &preferred_device, &force_reopen, &force_keyframe, &mut |black| {
 					let _ = ui_tx.send(crate::UiCommand::ScreenShareBlack(black));
@@ -297,7 +303,7 @@ fn run(
 				log_line(&format!("Failed to open {source:?} session: {e}"));
 				if !ever_opened || matches!(source, VideoSource::Screen(ShareTarget::Window(_))) {
 					let _ = ui_tx.send(match source {
-						VideoSource::Camera => crate::UiCommand::CameraFailed(e.to_string()),
+						VideoSource::Camera => crate::UiCommand::CameraFailed(camera_error_text(&e.to_string())),
 						VideoSource::Screen(_) => crate::UiCommand::ScreenShareFailed(e.to_string()),
 					});
 					break;
@@ -313,6 +319,14 @@ fn run(
 	unsafe {
 		CoUninitialize();
 	}
+}
+
+const E_ACCESSDENIED_TEXT: &str = "0x80070005";
+
+/// What to tell the user about a camera that wouldn't open. Windows says only
+/// "Access is denied" when its camera privacy switch is off.
+fn camera_error_text(error: &str) -> String {
+	if error.contains(E_ACCESSDENIED_TEXT) { CAMERA_BLOCKED.to_string() } else { error.to_string() }
 }
 
 struct Session {

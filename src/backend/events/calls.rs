@@ -1246,7 +1246,9 @@ pub(super) fn handle(t: &str, val: &serde_json::Value, state: &Rc<RefCell<AppSta
 							arr.iter()
 								.filter_map(|p| {
 									let jid = p.get("jid").and_then(|v| v.as_str())?.to_string();
-									let name = p.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+									let name = crate::calls::helpers::translate_unknown_person(
+										p.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+									);
 									let connected = p.get("connected").and_then(|v| v.as_bool()).unwrap_or(false);
 									Some(crate::CallLogParticipant { jid, name, connected })
 								})

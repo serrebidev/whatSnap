@@ -92,7 +92,7 @@ func (acc *Account) ongoingCallReminder(r meowcaller.CallReminder, group, chat t
 func (acc *Account) reminderNames(jids []types.JID) string {
 	names := make([]string, 0, len(jids))
 	for _, j := range jids {
-		names = append(names, acc.resolveDisplayName(j))
+		names = append(names, acc.callDisplayName(j))
 	}
 	switch len(names) {
 	case 0:
